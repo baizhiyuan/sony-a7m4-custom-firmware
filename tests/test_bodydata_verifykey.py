@@ -56,13 +56,9 @@ def tar_bytes(members):
     return buffer.getvalue()
 
 
-def write_dat(path, private_key, nflasha1=None, before=b"x" * 5000, after=b"y" * 600, with_updater=True):
-    members = [("0000_before", before)]
-    if with_updater:
-        nflasha1 = nflasha1 or fat12_image()
-        checksum = b"0,%08x,0,dev/nflasha1,\n" % zlib.crc32(nflasha1)
-        members += [(config.NF1_MEMBER, nflasha1), (config.SUM_MEMBER, checksum)]
-    archive = tar_bytes(members + [("0999_after", after)])
+def write_container(path, private_key, members):
+    """Sign a minimal UFU container holding members; return its plaintext stream."""
+    archive = tar_bytes(members)
     header = bytearray(512)
     header[:8] = b"UDTRFIRM"
     struct.pack_into("<III", header, 48, 512, len(archive), 0)
@@ -80,6 +76,16 @@ def write_dat(path, private_key, nflasha1=None, before=b"x" * 5000, after=b"y" *
                          (b"FDAT", cipher + iv + signature)):
         body += struct.pack(">I4s", len(content), tag) + content
     path.write_bytes(body + struct.pack(">I4sI", 4, b"DEND", zlib.crc32(body)))
+    return plain
+
+
+def write_dat(path, private_key, nflasha1=None, before=b"x" * 5000, with_updater=True):
+    members = [("0000_before", before)]
+    if with_updater:
+        nflasha1 = nflasha1 or fat12_image()
+        checksum = b"0,%08x,0,dev/nflasha1,\n" % zlib.crc32(nflasha1)
+        members += [(config.NF1_MEMBER, nflasha1), (config.SUM_MEMBER, checksum)]
+    write_container(path, private_key, members + [("0999_after", b"y" * 600)])
     return path
 
 
