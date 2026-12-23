@@ -17,7 +17,7 @@ On builds with the shortcut, open Custom Key/Dial Set. for stills or movies and 
 
 Put converted `.json` files in `PRIVATE/M4ROOT/GENERAL/LUT/`. SD and CFexpress Type A cards use the same path; if a CFexpress card has no `PRIVATE` folder, create it yourself. Formatting the card in the camera deletes these files; looks already imported are kept, so keep a copy on your computer. Open Custom LUTS, press Left to enter import, choose the card and file, and follow the on-camera import/replacement flow. Select a look using direction keys, the joystick, a dial or the left touch column. Press Right for the detailed editor, select a control with Left/Right, and change it with Up/Down, a dial or the on-screen controls. A right dial turn moves down in lists or increases the selected adjustment; a left turn does the reverse. Confirm saves; Cancel restores the previous selection/settings. Reset restores the look's defaults and 100% strength. The deletion page supports removing the current look or clearing all looks.
 
-**If an import ends with "operation failed" or "card removed", check the firmware version first.** Most looks published on the website since 2026-12-09 need firmware v0.1.4 or later. Older firmware rejects them; this does not mean the card is faulty. The reason is explained under [Variable Gamma Endpoints](#variable-gamma-endpoints-ap--cp).
+**If an import ends with "operation failed" or "card removed", check the firmware version first.** Most looks published on the website since 2026-12-09 need firmware v0.1.4 or later. Older firmware rejects them; this does not mean the card is faulty. The reason is explained under [Variable Gamma Endpoints](#variable-gamma-endpoints-ap--cp). If the firmware is recent enough and "card removed" still appears, the file is most likely damaged, incomplete or not a look JSON for the A7M4; download it again and retry.
 
 Contrast, highlights, shadows and saturation range from −9 to +9; fade, sharpness and clarity from 0 to 9; sharpness range from 1 to 5. Strength runs from 10% to 100% in 10% steps. Lower strength approaches **fixed factory ST defaults**, independently of the user's current ST adjustments.
 
@@ -32,7 +32,7 @@ Compiled base results persist internally for reuse after power-on. All eight adj
 | Each look file | A valid, nonempty UTF-8 native JSON, **at most 128 KiB (131,072 bytes, inclusive)**; measured per extracted file, not by archive size |
 | SD import directory | **At most 256 directory entries** in `PRIVATE/M4ROOT/GENERAL/LUT/`; non-JSON files and subdirectories count too. Subdirectories are not scanned recursively |
 | Stored in camera | **16 custom-look slots**, replaceable or deletable; Off does not occupy a look slot |
-| Filename | **At most 63 UTF-8 bytes including `.json`**; multibyte names are limited by bytes, not character count. Extension matching is case-insensitive |
+| Filename | **At most 63 UTF-8 bytes including `.json`**; multibyte names are limited by bytes, not character count. Extension matching is case-insensitive. **If a single name in the directory is longer (other files and subdirectories count too), the scan fails and no look can be selected** |
 
 Extract the look package first and place the desired JSON files directly in that directory. Exceeding the entry limit **fails the scan rather than showing only the first 256 entries**. Add files in batches and keep archives, documentation and unnecessary subdirectories elsewhere. The camera still stores at most 16 looks at once; the card can hold more import candidates.
 
