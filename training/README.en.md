@@ -80,4 +80,6 @@ Global hue, saturation, curves and colour mappings suit this workflow. Grain, so
 
 The native frontend uses Sony Look Bridge's explicit Edit arithmetic followed by the calibrated M4 bridge and grid response. No running Sony application or connected camera is required. The grid stage remains empirical M4 calibration, rather than a proven bit-exact reconstruction of the complete BIONZ hardware pipeline. New looks can normally reuse existing RAWs, targets and models; new bodies or unqualified ISO/WB/menu/native contexts require additional coverage evidence. Final camera checks can be grouped after offline optimisation.
 
+The colour matrices of some looks change with white balance, so their three endpoints differ. The computer model currently simulates the first endpoint only; the commands print a warning for such looks and record it under `photo_matrices` in `receipt.json`.
+
 Special thanks to **Hearts-Ace**, author of [sony-a7r5-custom-firmware](https://github.com/Hearts-Ace/sony-a7r5-custom-firmware), for substantial support with the training methodology and research into native parameters, grid optimisation and dense synthetic charts. Thanks also to [751K/sony-look-bridge](https://github.com/751K/sony-look-bridge) for native rendering research and its MIT implementation. See [third-party notices](../THIRD_PARTY_NOTICES.md).

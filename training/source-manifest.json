@@ -44,13 +44,13 @@
     },
     {
       "path": "training/README.en.md",
-      "bytes": 8108,
-      "sha256": "44ecc5c40d410d72650c80d25578287ce7dc3974e317280e949b5930c2614f2c"
+      "bytes": 8367,
+      "sha256": "80a4f25444eeee968b4c1913059125def8bf046d739c347f368741c59f1d422f"
     },
     {
       "path": "training/README.md",
-      "bytes": 7941,
-      "sha256": "3a8fe8a0f241397691c8e6a2e47d6ccc66aad73297c995607a450976bccac9c7"
+      "bytes": 8169,
+      "sha256": "d132de9ff3a71f034dc974a98c87974a62473bf4ea4e4345a983d4a64c65ced6"
     },
     {
       "path": "training/requirements.txt",
@@ -59,8 +59,8 @@
     },
     {
       "path": "training/run.py",
-      "bytes": 6400,
-      "sha256": "6cf48bd169be265078717c92186c00ab7bd0ece5f3f10fbe45fdcf8f4c695d29"
+      "bytes": 6610,
+      "sha256": "4372079b9d7bbbb156b66a14b88b0e99214ed4cde1b22916bb9a9c43ba53a32e"
     },
     {
       "path": "training/validation.json",
@@ -104,8 +104,8 @@
     },
     {
       "path": "training/source/edit_bridge.py",
-      "bytes": 1336,
-      "sha256": "cfb905edcdd4f5f6c9816b10d97e7ae2c5049da5b74b45feabfe4cb5733fed49"
+      "bytes": 1947,
+      "sha256": "b74ecf68e1ed1c6bfdaa212ee83a745f8a3f8a5325c7e6e2797d92646163090b"
     },
     {
       "path": "training/source/effective_native.py",
@@ -391,6 +391,11 @@
       "path": "training/tests/test_gamma_endpoints.py",
       "bytes": 4823,
       "sha256": "a6f31a0f53eed1bae6dc19dc1fbf3c6dbff7a7f2a48e574b44d0496e5983b4bf"
+    },
+    {
+      "path": "training/tests/test_matrix_selection.py",
+      "bytes": 1111,
+      "sha256": "01524eee4d14d47be294ea4b7e673e42ee950f68b11794c483534a4f4b5d0bb4"
     }
   ],
   "proprietary_Sony_runtime_included": false,

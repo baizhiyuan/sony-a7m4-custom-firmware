@@ -53,6 +53,9 @@ def main():
     if out.exists():
         parser.error('Choose a new output directory; previous results are retained')
     native=w.fmt.parse(args.native.read_bytes());model.check_defaults(native)
+    import edit_bridge
+    matrices=edit_bridge.matrix_selection(native);warning=edit_bridge.matrix_warning(native)
+    if warning:print(warning,file=sys.stderr)
     started=time.monotonic()
     if args.action in ('render-chart','fit-chart'):
         from evaluation import metrics
@@ -84,7 +87,7 @@ def main():
             result,de=metrics(prediction,target,kinds)
             np.savez_compressed(out/'samples.npz',prediction=prediction,target=target,deltaE00=de,kinds=kinds)
             w.save(out/'metrics.json',result)
-        result.update(native=w.pin(args.native),model=w.pin(model.path),dataset_id=dataset['dataset_id'],target=target_info,
+        result.update(native=w.pin(args.native),photo_matrices=matrices,model=w.pin(model.path),dataset_id=dataset['dataset_id'],target=target_info,
                       seconds_total=time.monotonic()-started,physical_camera_test=False)
         w.save(out/'receipt.json',result)
     else:
@@ -103,7 +106,7 @@ def main():
             block=image[y:y+128]
             target[y:y+128]=model.sample(block.reshape(-1,3),table).reshape(block.shape)
         target.flush()
-        result.update(raw=w.pin(args.raw),native=w.pin(args.native),model=w.pin(model.path),
+        result.update(raw=w.pin(args.raw),native=w.pin(args.native),photo_matrices=matrices,model=w.pin(model.path),
                       seconds_total=time.monotonic()-started,output=w.pin(out/'render.tif'))
         w.save(out/'receipt.json',result)
     print(json.dumps(dict(output=str(out),action=args.action,seconds=round(time.monotonic()-started,3),

@@ -2,6 +2,19 @@ import struct
 import numpy as np
 import support as w
 
+def matrix_selection(value):
+    """photo_payloads() simulates endpoint 0; the camera also uses the others, depending on white balance."""
+    first, *others = value['parameters']['photo']['matrices']['values']
+    return dict(used_endpoint=0, endpoints_differ=any(other != first for other in others))
+
+
+def matrix_warning(value):
+    if not matrix_selection(value)['endpoints_differ']:
+        return None
+    return ('Warning: the colour matrices of this look change with white balance, but only the first of '
+            'their three settings is simulated. Predicted colours can differ from the camera.')
+
+
 def photo_payloads(value):
     """JSON -> observed selected RAW fields. No extra color conversion."""
     p = value['parameters']['photo']

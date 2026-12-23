@@ -94,4 +94,6 @@ python training/run.py fit-chart --assets $assets --sony-edit $edit --srsettings
 
 新风格通常复用已有 RAW／目标、大色卡和模型即可离线迭代。改变机型，或引入模型未覆盖的 ISO、白平衡、菜单微调及大幅原生上下文时，需补充覆盖证据；集中实机确认可留作最终验证，不插入每轮搜索。
 
+部分滤镜的颜色矩阵会随白平衡变化，三个端点的数值不同。电脑端目前只模拟第一个端点；遇到这类滤镜时，命令会给出提示，并在 `receipt.json` 的 `photo_matrices` 中记录。
+
 感谢 [Hearts-Ace/sony-a7r5-custom-firmware](https://github.com/Hearts-Ace/sony-a7r5-custom-firmware) 的作者 **Hearts-Ace 对训练方法的大力支持**，以及原生参数、网格优化与合成大色卡研究。感谢 [751K/sony-look-bridge](https://github.com/751K/sony-look-bridge) 提供原生显影算子的研究和 MIT 实现。归属与范围见[第三方说明](../THIRD_PARTY_NOTICES.md)。
