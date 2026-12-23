@@ -18,6 +18,15 @@ torch.set_num_threads(1)
 torch.backends.cuda.matmul.allow_tf32 = False
 
 
+def runtime_libm(name=os.name, platform=sys.platform):
+    """C maths library that replaces the macOS path in the runtime copy."""
+    if name == 'nt':
+        return 'ucrtbase.dll'
+    if platform.startswith('linux'):
+        return 'libm.so.6'
+    return None
+
+
 class CameraModel:
     def __init__(self, assets, sony_edit=None, srsettings=None, device='cuda'):
         self.assets = Path(assets).resolve()
@@ -54,21 +63,23 @@ class CameraModel:
         self.response = Response(checkpoint['seed'], checkpoint['width'])
         self.response.load_state_dict(checkpoint['state'])
         self.response.to(device).eval().requires_grad_(False)
+        self.bridge_tables = {}
         self.identity = self.configure()
 
     def configure(self):
         manifest = w.read(self.contract['sources']['upstream_manifest']['path'])
         upstream = w.HERE.parent / 'third_party'
-        # Patch Windows libm paths in a writable per-run copy, retaining MIT source.
+        # Patch Windows/Linux libm paths in a writable per-run copy, retaining MIT source.
         runtime = Path(os.environ.get('M4_TRAINING_CACHE', self.assets/'_runtime')) / 'sonylook'
         runtime.mkdir(parents=True, exist_ok=True)
         patched = []
+        library = runtime_libm()
         for row in manifest['files']:
             source = upstream / row['path']
             w.checked(dict(row, path=str(source)))
             text = source.read_text('utf8')
-            if os.name == 'nt' and '/usr/lib/libSystem.B.dylib' in text:
-                text = text.replace('/usr/lib/libSystem.B.dylib', 'ucrtbase.dll')
+            if library and '/usr/lib/libSystem.B.dylib' in text:
+                text = text.replace('/usr/lib/libSystem.B.dylib', library)
                 patched.append(row['path'])
             target = runtime / source.name
             if not target.exists() or target.read_text('utf8') != text:
@@ -86,24 +97,38 @@ class CameraModel:
                     model_math_contract=self.contract['original_math_contract_sha256'],
                     platform_patches=patched, running_Sony_process=False, camera_access=False)
 
-    def forward(self, rgb, grid):
-        """Differentiable post-native operator; RGB in 0..255, grid in native units."""
+    def bridge(self, rgb):
+        """Fixed part of forward(): depends on RGB in 0..255 only, never on the grid."""
         rgb = torch.as_tensor(rgb, dtype=torch.float64, device=self.device)
         zero = torch.zeros((3,5,9,9), dtype=rgb.dtype, device=rgb.device)
-        base = pixel_bridge.torch_transform(rgb, zero, self.grid_model, self.calibration,
+        return pixel_bridge.torch_transform(rgb, zero, self.grid_model, self.calibration,
                                            self.anchor_grid).to(torch.float32)
-        grid = torch.as_tensor(grid, dtype=torch.float32, device=rgb.device).reshape(1,3,5,9,9)
+
+    def respond(self, base, grid):
+        """Grid-dependent part of forward(); base comes from bridge()."""
+        grid = torch.as_tensor(grid, dtype=torch.float32, device=base.device).reshape(1,3,5,9,9)
         return self.response(base[None], grid)[0][0]
 
+    def forward(self, rgb, grid):
+        """Differentiable post-native operator; RGB in 0..255, grid in native units."""
+        return self.respond(self.bridge(rgb), grid)
+
     def bake(self, native, size=129):
-        """The formal table keeps the established node order and 32768 chunk size."""
+        """The formal table keeps the established node order and 32768 chunk size.
+
+        The bridge part is the slow one and is the same for every look, so it is
+        kept for later tables of this model.
+        """
         grid = np.asarray(native['parameters']['grid']['photo']).reshape(3,5,9,9)
-        axis = np.linspace(0,255,size)
-        samples = np.stack(np.meshgrid(axis,axis,axis,indexing='ij'),-1).reshape(-1,3)
-        table = np.empty_like(samples)
+        table = np.empty((size**3,3))
         with torch.no_grad():
-            for start in range(0,len(samples),32768):
-                table[start:start+32768] = self.forward(samples[start:start+32768],grid).cpu().numpy()
+            if size not in self.bridge_tables:
+                axis = np.linspace(0,255,size)
+                samples = np.stack(np.meshgrid(axis,axis,axis,indexing='ij'),-1).reshape(-1,3)
+                self.bridge_tables[size] = [self.bridge(samples[start:start+32768])
+                                            for start in range(0,len(samples),32768)]
+            for index,base in enumerate(self.bridge_tables[size]):
+                table[index*32768:(index+1)*32768] = self.respond(base,grid).cpu().numpy()
         return table.reshape(size,size,size,3)
 
     def sample(self, native16, table):

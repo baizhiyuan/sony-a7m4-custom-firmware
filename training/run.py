@@ -41,9 +41,18 @@ def main():
     import torch
     if args.device=='auto':args.device='cuda'if torch.cuda.is_available()else'cpu'
     import support as w
+    if args.action=='fit-chart':
+        # The camera format limits names; reject one now instead of after the whole fit.
+        try:
+            w.fmt.text(args.name,63)
+        except w.fmt.FormatError as error:
+            parser.error(f'--name: {error} (limit: 63 UTF-8 bytes, about 21 Chinese characters)')
+        if not args.name.strip():
+            parser.error('--name must not be empty')
     from camera_model import CameraModel
     model=CameraModel(args.assets,args.sony_edit,args.srsettings,args.device)
     if args.action=='doctor':
+        import sony_render  # noqa: F401 - loads the C maths library that rendering needs
         print(json.dumps(dict(ready=True,identity=model.identity,assets=str(model.assets),
                               device=args.device,camera_access=False),ensure_ascii=False,indent=2))
         return

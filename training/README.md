@@ -22,6 +22,8 @@
 
 Windows x64、Python 3.12 为本次整理验证环境。安装 `requirements.txt`，按 PyTorch 官方说明选择匹配本机的 CPU／CUDA 构建。正式 CUDA RGB16 回放还需要 CUDA Toolkit 的 NVRTC；也可以显式选择 CPU。不会安装相机驱动或访问 USB。
 
+Linux x64 可用 CPU 运行（`--device cpu`）：已用 12 款富士滤镜复算[公开评估](../docs/custom-lut-training/README.md)，平均误差一致；Linux 上的 CUDA 未测试。
+
 ```powershell
 python -m pip install -r training/requirements.txt
 ```
@@ -48,7 +50,7 @@ python training/run.py render --assets $assets --sony-edit $edit --srsettings $s
 
 1. 在支持该合成 RAW 的调色软件中打开素材里的 `charts/SONY-v4.5-100MP-5300K.ARW`。
 2. 固定显影配置、拍摄时白平衡和曝光设置，关闭自动调色、镜头几何校正及局部效果。按 LUT 要求设置输入色域和曲线，再应用 LUT 或自己的全局调色配方。软件的基础显影效果也包含在目标中。
-3. 转换为 sRGB，导出合并后的 **16 位 RGB TIFF，11648×8736，原方向和色块布局**，嵌入 sRGB ICC。支持无压缩、ZIP 和 LZW。保留每块 32×32 像素的位置，软件有效裁切有差异时先核对布局。详细要求见[目标数据](DATASETS.md)。
+3. 转换为 sRGB，导出合并后的 **16 位 RGB TIFF，11648×8736，原方向和色块布局**，嵌入 sRGB ICC（按配置文件的实际效果判断，不看名称）。支持无压缩、ZIP 和 LZW。保留每块 32×32 像素的位置，软件有效裁切有差异时先核对布局。详细要求见[目标数据](DATASETS.md)。
 4. 把目标 TIFF 和配方交给 Agent，先比较起点，再运行下面的拟合命令。
 
 `fit-chart` 使用冻结的 M4 模型优化网格，并对导出的整数 JSON 正式重算。自定义 TIFF 路径生成独立滤镜 ID，便于与起始滤镜共存。

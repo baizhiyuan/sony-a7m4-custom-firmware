@@ -1,5 +1,6 @@
 """Target import regressions that can silently pair the wrong colour values."""
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
@@ -59,6 +60,30 @@ class ChartTargetTests(unittest.TestCase):
                 self.write(**options)
                 with self.assertRaisesRegex(ValueError, message):
                     load_tiff(self.path, self.dataset)
+
+    def renamed(self, name, replace=()):
+        """Same-length description, optionally with changed curve bytes."""
+        old = 'sRGB built-in'
+        self.assertEqual(self.profile.count(old.encode('utf-16-be')), 1)
+        data = self.profile.replace(old.encode('utf-16-be'), name.ljust(len(old)).encode('utf-16-be'))
+        for before, after in replace:
+            self.assertIn(before, data)
+            data = data.replace(before, after)
+        return data
+
+    def test_srgb_profile_is_accepted_whatever_its_name(self):
+        self.profile = self.renamed('RTv4_sRGB')
+        self.write()
+        actual, info = load_tiff(self.path, self.dataset)
+        self.assertEqual(info['ICC_description'], 'RTv4_sRGB')
+        np.testing.assert_array_equal(actual, self.expected.astype(float) / 65535)
+
+    def test_srgb_name_does_not_hide_a_different_curve(self):
+        gamma = [struct.pack('>i', round(value * 65536)) for value in (2.4, 1.0)]
+        self.profile = self.renamed('sRGB linear', [gamma])
+        self.write()
+        with self.assertRaisesRegex(ValueError, 'Convert to sRGB'):
+            load_tiff(self.path, self.dataset)
 
     def test_explicit_assumption_does_not_relabel_a_different_profile(self):
         self.profile = ImageCms.ImageCmsProfile(ImageCms.createProfile('LAB')).tobytes()

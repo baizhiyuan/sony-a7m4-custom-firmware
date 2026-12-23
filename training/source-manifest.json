@@ -29,28 +29,28 @@
     },
     {
       "path": "training/MODEL.en.md",
-      "bytes": 4850,
-      "sha256": "4b1863d2ccff606779abe6f1a34ab76dbf474013bdf25c64fa49ec7ecd13ac86"
+      "bytes": 4883,
+      "sha256": "afa500ae5da37b2a4dbae6e798f3e39165159b205fe258eb6dbbc6e08d662281"
     },
     {
       "path": "training/MODEL.md",
-      "bytes": 5200,
-      "sha256": "a95c96aa36d7b964332eb84dfe7c235aeaf863d841fa5358fd9b444a458a4f54"
+      "bytes": 5225,
+      "sha256": "e5e5a0bb88b2c3a212c177f52a4117f5308e6d4fbbfc19fef99deae61df6deda"
     },
     {
       "path": "training/prepare_sony.py",
-      "bytes": 2063,
-      "sha256": "2380c61f5ddf1e4bb384a3da44bdfcdebaa0af9c6a00eaabd159c36f3a69e9e5"
+      "bytes": 2467,
+      "sha256": "c3a0d6fb3b0f9f9f56f74257ed4969a019a52aa9a7824bdc86c2f6bb59d235c3"
     },
     {
       "path": "training/README.en.md",
-      "bytes": 8108,
-      "sha256": "44ecc5c40d410d72650c80d25578287ce7dc3974e317280e949b5930c2614f2c"
+      "bytes": 8372,
+      "sha256": "1451c30509e1e1b62b5ce4e66251370b9d6403cd923ae81e747c3a6a486730c8"
     },
     {
       "path": "training/README.md",
-      "bytes": 7941,
-      "sha256": "3a8fe8a0f241397691c8e6a2e47d6ccc66aad73297c995607a450976bccac9c7"
+      "bytes": 8188,
+      "sha256": "1c6453fb8185fdf873ca960953e16593242436fdf2101c7910a735cdd73aff0e"
     },
     {
       "path": "training/requirements.txt",
@@ -59,8 +59,8 @@
     },
     {
       "path": "training/run.py",
-      "bytes": 6400,
-      "sha256": "6cf48bd169be265078717c92186c00ab7bd0ece5f3f10fbe45fdcf8f4c695d29"
+      "bytes": 6890,
+      "sha256": "d65c5e2dd91ade8b5279a6aa35747f9f7dc1d807e269c35795d92a7cfb322d1f"
     },
     {
       "path": "training/validation.json",
@@ -79,8 +79,8 @@
     },
     {
       "path": "training/source/camera_model.py",
-      "bytes": 8088,
-      "sha256": "2bd1312e001753444235be67ad62244ed8893459d5d982ed798d12ab8cff5595"
+      "bytes": 9057,
+      "sha256": "a7f2f1f2d52aab9f6e3a9b5f7abceab90fe41e6f51d9a7df9ab22c8f3107c009"
     },
     {
       "path": "training/source/cc1_effective.py",
@@ -119,8 +119,8 @@
     },
     {
       "path": "training/source/fit_grid.py",
-      "bytes": 5736,
-      "sha256": "41b7c13e4f1b33ca09d243d908bb0b688217c2c995948ea28b330ee6fd12c2ca"
+      "bytes": 6234,
+      "sha256": "ca188cc4b5f4a49233385cfbef3bd161b33277daf163f535c96a90bcb6c26fd1"
     },
     {
       "path": "training/source/frozen_table.py",
@@ -379,18 +379,28 @@
     },
     {
       "path": "training/source/chart_target.py",
-      "bytes": 2616,
-      "sha256": "7661fca2cc08b881726854585cfc884cca6166ea3bb2baea7b2308dd680648d8"
+      "bytes": 3433,
+      "sha256": "bb84d6c1922289083253342f5afb1cd8dd7df3f2c01f5a342ac77dc84828c4c5"
     },
     {
       "path": "training/tests/test_chart_target.py",
-      "bytes": 4249,
-      "sha256": "8cdbeb8b268e8646f2b8ebe6a91bd38965494da62b7dbff1e74c565ababe24b7"
+      "bytes": 5411,
+      "sha256": "c3769d9548e96f7df915f0bc83c5ff89bb8a567320c9df10060280c4426a633a"
     },
     {
-      "path": "training/tests/test_gamma_endpoints.py",
-      "bytes": 4823,
-      "sha256": "a6f31a0f53eed1bae6dc19dc1fbf3c6dbff7a7f2a48e574b44d0496e5983b4bf"
+      "path": "training/tests/test_fit_grid.py",
+      "bytes": 4226,
+      "sha256": "9be9ac6d2473b408977f4e7a864a826742e651944d7e6d43a53f70e844770d9b"
+    },
+    {
+      "path": "training/tests/test_prepare_sony.py",
+      "bytes": 3229,
+      "sha256": "20edf7494d5417893bad73701b19bcf427a285457ea06cfa00ecc8535f3aab58"
+    },
+    {
+      "path": "training/tests/test_runtime_platform.py",
+      "bytes": 1067,
+      "sha256": "f8cd7f425d0ed6fe48cb20d5e1eb674c9e2afcb995024ee43e159ec19c895f41"
     }
   ],
   "proprietary_Sony_runtime_included": false,

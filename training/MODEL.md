@@ -36,7 +36,7 @@ python training/prepare_sony.py --package 'D:\Downloads\IE410_2603a.dmg' `
   --sevenzip 'C:\Program Files\7-Zip\7z.exe' --output 'D:\Sony-reference'
 ```
 
-使用脚本最后打印的两个实际路径传给run.py。此处不重新分发 Sony 程序或常量；Windows 的 Edit.exe 不能直接替代上述文件。Sony Look Bridge 固定提交为 `6302d69d6ecc827503c5f110579a7c579db101c7`，MIT 源码及许可保留在 `third_party`。Windows 仅在工作副本把三处 libSystem 数学库路径改为 UCRT。
+使用脚本最后打印的两个实际路径传给run.py。此处不重新分发 Sony 程序或常量；Windows 的 Edit.exe 不能直接替代上述文件。Sony Look Bridge 固定提交为 `6302d69d6ecc827503c5f110579a7c579db101c7`，MIT 源码及许可保留在 `third_party`。Windows 与 Linux 仅在工作副本把三处 libSystem 数学库路径分别改为 UCRT 和 libm。
 
 ## 参数维度与缓存
 
