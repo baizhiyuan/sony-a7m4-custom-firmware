@@ -169,6 +169,14 @@ def test_missing_tools_report_incomplete_instead_of_pass(tmp_path, published_key
     assert report["ok"] is False and report["skipped"] == ["C9", "C6"]
 
 
+def test_fast_mode_reports_incomplete_instead_of_pass(tmp_path, published_key, unpacked, capsys):
+    unpacked(initrd_tar(keys.public_pem_of(published_key)))
+    path = write_dat(tmp_path / "good.dat", published_key)
+    assert status(quiet(path, deep=False))["C3"] == "skip"
+    assert cli.main(["verify", "--dat", str(path), "--fast"]) == cli.EXIT_INCOMPLETE
+    assert "结论：全部通过" not in capsys.readouterr().out
+
+
 def test_checksums_that_need_no_tools_still_run_without_them(tmp_path, published_key, without_tools):
     checks = status(quiet(write_dat(tmp_path / "unchecked.dat", published_key)))
     assert (checks["C10"], checks["C11"]) == ("ok", "ok")
@@ -197,6 +205,13 @@ def test_source_with_another_frame_count_fails(tmp_path, published_key, unpacked
     other = write_dat(tmp_path / "other.dat", published_key, before=b"x" * 50000)
     report = quiet(path, source=str(other))
     assert status(report)["C12"] == "fail" and report["ok"] is False
+
+
+def test_source_with_the_same_content_passes(tmp_path, published_key, unpacked):
+    unpacked(initrd_tar(keys.public_pem_of(published_key)))
+    path = write_dat(tmp_path / "output.dat", published_key)
+    checks = status(quiet(path, source=str(path)))
+    assert checks["C12"] == "ok"
 
 
 def changed_outside(report):

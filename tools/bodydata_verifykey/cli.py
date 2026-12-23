@@ -98,7 +98,7 @@ def main(argv=None):
     v.add_argument('--key', default=None,
                    help='私钥 PEM，用于核对密钥对（默认 %s）' % config.DEFAULT_PRIV_PEM)
     v.add_argument('--source', help='源包（对比差异范围）')
-    v.add_argument('--fast', action='store_true', help='跳过逐帧校验')
+    v.add_argument('--fast', action='store_true', help='跳过逐帧校验（结论会是“未完成”）')
     v.add_argument('--tools-dir', default=None, help='squashfs-tools-ng 目录（可选）')
     v.add_argument('--report', help='写出 JSON 报告')
     v.set_defaults(func=cmd_verify)
