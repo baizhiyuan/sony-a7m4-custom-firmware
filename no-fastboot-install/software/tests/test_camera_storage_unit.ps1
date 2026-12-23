@@ -4,7 +4,8 @@ $ErrorActionPreference='Stop'
 . $Source
 $camera='USB\VID_054C&PID_0DA5\INERT-CAMERA'
 $script:volumes=@([pscustomobject]@{DriveLetter='I';FileSystemLabel=''},[pscustomobject]@{DriveLetter='J';FileSystemLabel='PMHOME'})
-$script:parents=@{'USBSTOR\CAMERA\INERT'=$camera;'USBSTOR\OTHER\INERT'='USB\VID_0000&PID_0001\OTHER'}
+$script:parents=@{'USBSTOR\CAMERA\INERT'=$camera;'USBSTOR\OTHER\INERT'='USB\VID_0000&PID_0001\OTHER';
+ 'USB\VID_0000&PID_0001\OTHER'='HTREE\ROOT\0'}
 $script:accessible=@{'I:\'=$true;'J:\'=$true}
 $script:ambiguous=$false
 function Get-Volume { $script:volumes }
@@ -27,6 +28,8 @@ function Get-PnpDeviceProperty {
     [CmdletBinding()]param([string]$InstanceId,[string]$KeyName)
     if($KeyName -ne 'DEVPKEY_Device_Parent'){throw 'Unexpected PnP property in fixture'}
     if($script:parents.ContainsKey($InstanceId)){[pscustomobject]@{Data=$script:parents[$InstanceId]}}
+    # Windows returns an object without a Data property for the root of the device tree.
+    elseif($InstanceId -eq 'HTREE\ROOT\0'){[pscustomobject]@{InstanceId=$InstanceId;KeyName=$KeyName;Type='Empty'}}
 }
 function Test-Path {
     param([string]$LiteralPath,[string]$PathType)
@@ -39,6 +42,10 @@ if($rows.Count -ne 1 -or $rows[0].drive_letter -ne 'I' -or -not $rows[0].root_ac
 $checks.Add('unlabelled_exfat_camera_card_is_accepted')
 if(@($rows | Where-Object label -EQ 'PMHOME').Count){throw 'Unrelated PMHOME was accepted'}
 $checks.Add('foreign_pmhome_is_not_camera_evidence')
+# worker.ps1 and standalone_usb_restore.ps1 call this under StrictMode 2.
+$rows=@(& {Set-StrictMode -Version 2;Get-CameraStorageVolumes -InstanceId $camera})
+if($rows.Count -ne 1 -or $rows[0].drive_letter -ne 'I'){throw 'Another USB disk changed the result under StrictMode'}
+$checks.Add('another_usb_disk_does_not_stop_the_search_under_strict_mode')
 $script:accessible['I:\']=$false
 $rows=@(Get-CameraStorageVolumes -InstanceId $camera)
 if($rows.Count -ne 1 -or $rows[0].root_accessible){throw 'Unreadable root was accepted'}

@@ -22,7 +22,8 @@ function Get-CameraStorageVolumes {
                 break
             }
             $parent = Get-PnpDeviceProperty -InstanceId $node -KeyName DEVPKEY_Device_Parent -ErrorAction SilentlyContinue
-            $node = if ($parent) { [string]$parent.Data } else { $null }
+            # The root of the device tree has no parent, so its result has no Data property.
+            $node = if ($parent -and $parent.PSObject.Properties['Data']) { [string]$parent.Data } else { $null }
         }
     }
 }
