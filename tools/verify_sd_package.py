@@ -127,7 +127,9 @@ def verify(dat, plain, public_pem, warm_boot_marker=b"WBI3"):
         need(len(templates) == 32 and templates <= set(backup_checked), "Incomplete backup template CRC manifest")
         position, _ = members["0700_part_image/dev/nflasha5"]
         reference.seek(position)
-        need(exact(reference, 4) == warm_boot_marker, "Warm-boot marker")
+        marker = exact(reference, 4)
+        need(marker == warm_boot_marker,
+             f"Warm-boot marker is {marker!r}, expected {warm_boot_marker!r}; choose the expected one with --warm-boot-marker")
     return {"blocks_verified": block_count, "plaintext_sha256": plain_hash.hexdigest(),
             "plaintext_size": plain_size, "compared_byte_for_byte": True, "rsa_signature_verified": True,
             "dend_crc_verified": True, "header_crc_verified": True, "images_crc_verified": checked,
