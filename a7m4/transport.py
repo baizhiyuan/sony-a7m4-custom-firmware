@@ -7,6 +7,8 @@ import tempfile
 from .common import ToolError, require, run, event
 
 BOOT = {"nflashaB0", "nflashaB1"}
+# "getvar" can print FAILED and still exit with code 0.
+FAILED_REPLY = re.compile(r"(?im)(?:^|\s)FAILED(?:\s*\(|\s*$)|^fastboot:\s*error:")
 MINIMUM = {*("nflasha"+str(n) for n in (1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 15, 18, 23)), *BOOT}
 
 
@@ -59,7 +61,12 @@ class Fastboot:
             require(self.serial == devices[0], "DEVICE_CHANGED", "Device changed; reconnect and back up again")
         self.serial = devices[0]
         out = self.command("getvar", "product").decode("utf-8", "replace")
-        require(re.search(r"product:\s*ILCE-7M4\s*(?:\r?\n|$)", out), "MODEL", "Device does not report ILCE-7M4")
+        if not re.search(r"product:\s*ILCE-7M4\s*(?:\r?\n|$)", out):
+            require(not FAILED_REPLY.search(out), "FASTBOOT_FAILED",
+                    "未能读出相机型号 / Could not read the camera model: " + out.strip()[-2000:],
+                    "这不一定代表机型不对。检查 USB 数据线、接口、驱动和供电后，再做只读连接检查。"
+                    "This does not necessarily mean the model is wrong. Check the USB cable, port, driver and power, then repeat the read-only connection check.")
+            raise ToolError("MODEL", "Device does not report ILCE-7M4")
         return {"product": "ILCE-7M4", "transport_serial": self.serial,
                 "serial_is_unique": False}
 

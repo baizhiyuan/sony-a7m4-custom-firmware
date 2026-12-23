@@ -11,7 +11,7 @@ import shutil
 
 from .common import Assets, ToolError, require, atomic_json, sha256, read_json
 from .fat import Fat
-from .transport import Fastboot
+from .transport import FAILED_REPLY, Fastboot
 
 HERE = Path(__file__).resolve().parent
 BACKUP_NAMES = ('nflashaB0', 'nflashaB1', 'nflasha1', 'nflasha2', 'nflasha8', 'nflasha13')
@@ -78,7 +78,7 @@ class RecoveryTransport(Fastboot):
         try:
             output = super().command(*args, timeout=timeout)
             decoded = output.decode('utf8', 'replace')
-            if re.search(r'(?im)(?:^|\s)FAILED(?:\s*\(|\s*$)|^fastboot:\s*error:', decoded):
+            if FAILED_REPLY.search(decoded):
                 raise command_failure(decoded)
         except ToolError as original:
             error = (command_failure(str(original), original.code)
