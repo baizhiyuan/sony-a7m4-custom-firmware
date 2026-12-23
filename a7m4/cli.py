@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 from .common import Assets, ToolError, read_json
-from .engine import Engine, validate_backup
+from .engine import Engine, hardware_lock, validate_backup
 
 METHODS = {
     "status": {"description": "In-memory status; no device commands", "params": {}},
@@ -103,7 +103,8 @@ def main():
             else:
                 from .hardware import enter_fastboot
                 engine.callback = lambda data: print(json.dumps(data, ensure_ascii=False), flush=True)
-                result = enter_fastboot(engine.transport, engine.assets, engine.callback)
+                with hardware_lock():
+                    result = enter_fastboot(engine.transport, engine.assets, engine.callback)
         elif args.command in ("exit", "reboot"):
             result = engine.reboot()
         elif args.command == "install-driver":
@@ -111,6 +112,8 @@ def main():
                 raise ToolError("DEMO", "Driver installation is unavailable in demo mode")
             from .hardware import install_driver
             engine.callback = lambda data: print(json.dumps(data, ensure_ascii=False), flush=True)
+            with hardware_lock():
+                pass  # refuse during a transfer; the driver window itself may stay open for long
             install_driver(engine.assets, engine.callback)
             result = {"message": "驱动窗口已关闭；连接相机后运行只检查fastboot连接。 / Run the read-only connection check after connecting the camera."}
         elif args.command == "verify-backup":
