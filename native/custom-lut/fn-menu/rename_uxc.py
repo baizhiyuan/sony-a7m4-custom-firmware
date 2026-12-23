@@ -23,13 +23,13 @@ def load_names(path: Path = NAMES_PATH) -> dict[str, str]:
 
 
 def uxc_layout(raw: bytes) -> tuple[int, int, int]:
-    if len(raw) < 16 or raw[:4] != b"UXC\x00":
+    if len(raw) < 16 or raw[:4] not in (b"uxc\x07", b"UXC\x00"):
         raise ValueError("Not a UXC language bank")
+    # As libObj.so reads it: 13 bits string count, above them the offset table's length in 4-byte words.
     field12 = struct.unpack_from("<I", raw, 12)[0]
-    if field12 % 0x1001 != 0:
+    count, base = field12 & 0x1FFF, 16 + ((field12 >> 11) & 0x7FFC)
+    if count == 0 or base != (16 + 2 * count + 3) & ~3:
         raise ValueError(f"Unexpected UXC count field: {field12:#x}")
-    count = field12 // 0x1001
-    base = (16 + 2 * count + 3) & ~3
     if base > len(raw):
         raise ValueError("UXC header exceeds file length")
     first_stored = None
@@ -113,36 +113,43 @@ def replace_uxc_string(raw: bytes, target_sid: int, new_text: str) -> bytes:
     return result
 
 
+def title_for(name: str, names: dict[str, str]) -> tuple[int, str] | None:
+    """String ID and new title of a common or orientation bank; None for the other banks (_f, _g, _func_j)."""
+    lang = name[len("string_"):-len(".uxc")]
+    for ending in ("_horizontal", "_vertical"):
+        if lang.endswith(ending):
+            return HV_TITLE_ID, HV_ICON_GLYPH + names[lang[:-len(ending)]]
+    return (COMMON_TITLE_ID, names[lang]) if lang in names else None
+
+
 def rename_directory(src_dir: Path, dst_dir: Path, names: dict[str, str] | None = None) -> list[dict]:
     """Rename 34 common UXCs (0x0204E85E) and/or 68 horizontal/vertical UXCs (0x0200AB75)."""
     names = names or load_names()
-    dst_dir.mkdir(parents=True, exist_ok=True)
+    results: dict[str, bytes] = {}
     rows: list[dict] = []
     for path in sorted(src_dir.glob("string_*.uxc")):
-        name = path.name
-        if name.endswith("_horizontal.uxc"):
-            lang = name[len("string_"):-len("_horizontal.uxc")]
-            sid, label = HV_TITLE_ID, HV_ICON_GLYPH + names[lang]
-        elif name.endswith("_vertical.uxc"):
-            lang = name[len("string_"):-len("_vertical.uxc")]
-            sid, label = HV_TITLE_ID, HV_ICON_GLYPH + names[lang]
-        elif lang_key := name[len("string_"):-len(".uxc")]:
-            if lang_key not in names:
-                continue
-            sid, label = COMMON_TITLE_ID, names[lang_key]
-        else:
+        title = title_for(path.name, names)
+        if title is None:
             continue
+        sid, label = title
         raw = path.read_bytes()
-        updated = replace_uxc_string(raw, sid, label)
-        (dst_dir / name).write_bytes(updated)
+        try:
+            updated = replace_uxc_string(raw, sid, label)
+        except (KeyError, ValueError, OverflowError) as error:
+            raise ValueError(f"{path.name}: {error.args[0]}") from error
+        results[path.name] = updated
         rows.append({
-            "file": name,
+            "file": path.name,
             "string_id": hex(sid),
             "label": label,
             "input_sha256": hashlib.sha256(raw).hexdigest(),
             "output_sha256": hashlib.sha256(updated).hexdigest(),
             "bytes": len(updated),
         })
+    if results:  # nothing is written until every bank has been changed without an error
+        dst_dir.mkdir(parents=True, exist_ok=True)
+    for name, updated in results.items():
+        (dst_dir / name).write_bytes(updated)
     return rows
 
 
@@ -153,6 +160,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--report", type=Path, help="Optional JSON report path")
     args = parser.parse_args(argv)
     rows = rename_directory(args.input_dir, args.output_dir)
+    if not rows:
+        parser.error("No string_<language>.uxc, _horizontal.uxc or _vertical.uxc files found in --input-dir")
     if args.report:
         args.report.write_text(json.dumps({"count": len(rows), "files": rows}, ensure_ascii=False, indent=2) + "\n", "utf-8")
     print(f"Renamed {len(rows)} UXC bank(s) into {args.output_dir}")

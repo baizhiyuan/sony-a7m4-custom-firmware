@@ -113,9 +113,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--report", type=Path, help="Optional JSON report path")
     args = parser.parse_args(argv)
 
+    banks = sorted(args.input_dir.glob("string_*_f.uxc"))
+    if not banks:
+        parser.error("No string_*_f.uxc files found in --input-dir")
+
     args.output_dir.mkdir(parents=True, exist_ok=True)
     rows = []
-    for p in sorted(args.input_dir.glob("string_*_f.uxc")):
+    for p in banks:
         raw = p.read_bytes()
         out = patch_ff_bank(raw)
         (args.output_dir / p.name).write_bytes(out)
