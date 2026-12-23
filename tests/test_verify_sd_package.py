@@ -21,9 +21,9 @@ def manifest(files, damaged=None):
     return "\n".join(rows).encode("ascii")
 
 
-def audit(tmp_path, listed, *, stored=None, damaged=None):
+def audit(tmp_path, listed, *, stored=None, damaged=None, boot=b"WBI3"):
     pair = new_keypair(tmp_path / "keys")
-    image, updater = {"dev/nflasha5": b"WBI3" + bytes(60)}, {"dev/nflasha1": b"synthetic-updater"}
+    image, updater = {"dev/nflasha5": boot + bytes(60)}, {"dev/nflasha1": b"synthetic-updater"}
     backup = {name: name.encode("ascii") for name in stored or listed}
     members = [("0110_backup/" + name, content) for name, content in backup.items()]
     members += [("0111_backup_sum/backup.sum", manifest({n: backup[n] for n in listed}, damaged))]
@@ -51,3 +51,8 @@ def test_template_missing_from_the_manifest_is_refused(tmp_path):
 def test_wrong_checksum_is_refused_for_templates_and_extra_files(tmp_path, name):
     with pytest.raises(ValueError, match="Image CRC: 0110_backup/" + name):
         audit(tmp_path, TEMPLATES + [EXTRA], damaged=name)
+
+
+def test_other_warm_boot_marker_names_the_option_to_use(tmp_path):
+    with pytest.raises(ValueError, match="WBI4.*--warm-boot-marker"):
+        audit(tmp_path, TEMPLATES, boot=b"WBI4")

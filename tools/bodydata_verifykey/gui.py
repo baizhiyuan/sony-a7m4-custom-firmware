@@ -393,7 +393,7 @@ class App(tk.Tk):
                              values=(STATUS_TEXT[c['status']], c['title'], c['detail']),
                              tags=(STATUS_TAG[c['status']],))
         if rep['ok']:
-            self.lbl_concl.configure(text='结论：全部通过 —— 该构造满足公开方法的全部可离线验证断言',
+            self.lbl_concl.configure(text='结论：已执行的检查全部通过',
                                      foreground='#1a7f37')
             self.lbl_vstat.configure(text='校验完成')
             return
