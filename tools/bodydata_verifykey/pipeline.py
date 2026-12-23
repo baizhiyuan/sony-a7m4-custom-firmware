@@ -37,15 +37,19 @@ def build(src, dst, priv_pem=None, pub_pem=None, patch_vk=True, swap_pem=True,
         raise BuildError('没有勾选任何修改项')
     if os.path.abspath(src) == os.path.abspath(dst):
         raise BuildError('输出文件不能与输入相同')
+    own_key_only = bool(priv_pem) and not pub_pem
     try:
         priv_pem = keys_mod.resolve(priv_pem, config.PRIV_PEM_NAME)
     except keys_mod.KeyFileError as exc:
         raise BuildError(str(exc))
-    try:
-        pub_pem = keys_mod.resolve(pub_pem, config.PUB_PEM_NAME)
-    except keys_mod.KeyFileError:
+    if own_key_only:
         pub_pem = None
-        log('  注意：密钥目录内没有公钥文件，改由私钥导出公钥')
+        log('  未指定公钥，由指定的私钥导出')
+    else:
+        try:
+            pub_pem = keys_mod.resolve(pub_pem, config.PUB_PEM_NAME)
+        except keys_mod.KeyFileError as exc:
+            raise BuildError(str(exc))
     log('密钥目录：%s' % config.KEY_DIR)
     log('  私钥：%s' % os.path.basename(priv_pem))
     if pub_pem:

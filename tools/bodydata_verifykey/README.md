@@ -16,8 +16,8 @@ See [methods/01-custom-signing/README.md](../../methods/01-custom-signing/README
 ## Prerequisites
 
 - Python 3.11+ with `cryptography` and `numpy` (`pip install -e ".[firmware]"`).
-- `squashfs-tools-ng` (`sqfs2tar` and `tar2sqfs`), resolved automatically from `--tools-dir`, `A7M4_SQUASHFS_DIR`, `vendor/local/bin` (standard `docs/setup.md` layout), or `PATH`. External binaries are not bundled in Git.
-- A matching RSA-2048 key pair. Defaults point to the maintainer's intentionally public test pair in `keys/published/` (see warnings in [keys/published/README.md](../../keys/published/README.md)); pass `--key` and `--pub` to use your own offline key pair.
+- `squashfs-tools-ng` (`sqfs2tar` and `tar2sqfs`), resolved automatically from `--tools-dir`, `A7M4_SQUASHFS_DIR`, `vendor/local/squashfs` (standard `docs/setup.md` layout), or `PATH`. External binaries are not bundled in Git.
+- A matching RSA-2048 key pair. Defaults point to the maintainer's intentionally public test pair in `keys/published/` (see warnings in [keys/published/README.md](../../keys/published/README.md)); pass `--key` and `--pub` to use your own offline key pair. The defaults apply only when neither option is given: `verify --pub own.pem` checks the signature without needing a private key, and `build --key own.pem` derives the public key from it.
 
 ## Usage
 
@@ -39,6 +39,16 @@ python -X utf8 tools/bodydata_verifykey/cli.py verify `
 # Optional Tkinter GUI
 python -X utf8 tools/bodydata_verifykey/gui.py
 ```
+
+### Reading the `verify` result
+
+| Conclusion | Exit code | Meaning |
+| --- | --- | --- |
+| `全部通过` | 0 | Every listed check ran and passed. |
+| `存在问题` | 2 | At least one check failed. Do not use the package. |
+| `未完成` | 3 | Nothing failed, but at least one check could not run (`SKIP`), for example because `squashfs-tools-ng` is missing. **Do not treat the package as verified.** |
+
+Exit code 1 means the command itself stopped with an error. With `--report`, the JSON lists the unchecked items in `skipped`.
 
 ## Boundaries
 
