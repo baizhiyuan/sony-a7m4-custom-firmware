@@ -239,6 +239,33 @@ def test_change_just_before_nflasha1_is_reported_at_its_real_offset(tmp_path, pu
     assert check["status"] == "fail" and "%#x" % (512 + 512 + 5119) in check["detail"]
 
 
+def test_comparison_counts_every_changed_byte_across_blocks(tmp_path, published_key):
+    # The comparison reads 4,096 frames at a time; this stream needs two blocks.
+    block = 4096 * config.FRAME_PAYLOAD
+    before = bytearray(block + 300_000)
+    data = 512 + 512                                         # package header + TAR header
+    ranges = [(data + 1000, 5000), (block - 50, 100), (block + 200_000, 10)]
+    changed = [*range(data + 900, data + 1100), data + 5999, data + 6000,
+               *range(block - 60, block + 60, 3), block + 200_009, block + 200_010]
+    source = write_dat(tmp_path / "source.dat", published_key, before=bytes(before))
+    for offset in changed:
+        before[offset - data] ^= 0x5A
+    output = write_dat(tmp_path / "output.dat", published_key, before=bytes(before))
+    expected = [offset for offset in changed if any(lo <= offset < lo + size for lo, size in ranges)]
+    assert verify._compare_plain(str(source), str(output), ranges) == {
+        "inside": len(expected), "outside": len(changed) - len(expected),
+        "first_outside": data + 900,
+        "first_frame": changed[0] // config.FRAME_PAYLOAD,
+        "last_frame": changed[-1] // config.FRAME_PAYLOAD,
+    }
+
+
+def test_comparison_of_identical_packages_finds_nothing(tmp_path, published_key):
+    path = str(write_dat(tmp_path / "same.dat", published_key))
+    assert verify._compare_plain(path, path, [(0, 10)]) == {
+        "inside": 0, "outside": 0, "first_outside": 0, "first_frame": None, "last_frame": None}
+
+
 # ---------- own keys ----------
 
 def test_verify_with_only_an_own_public_key_ignores_the_published_private_key(tmp_path, own_key, unpacked):
