@@ -107,6 +107,8 @@ def verify(path, pub_pem=None, priv_pem=None, tools_dir=None, source=None, deep=
                                % (fr['frames'], fr['plain_size'], fr['last_size']), 'A3'))
         except fdat.FdatError as exc:
             checks.append(_res('C3', '块校验和 / 末块标志', 'fail', str(exc), 'A3'))
+    else:
+        checks.append(_res('C3', '块校验和 / 末块标志', 'skip', '按选择跳过了逐帧校验', 'A3'))
 
     # ---------- 包内更新器 ----------
     initrd = libs = nf1 = None
@@ -260,7 +262,9 @@ def verify(path, pub_pem=None, priv_pem=None, tools_dir=None, source=None, deep=
         try:
             others = _expected_change_ranges(path, geo)
             diffs = _compare_plain(source, path, others, prog)
-            if diffs['outside'] == 0:
+            if diffs['first_frame'] is None:
+                checks.append(_res('C12', '与源包差异仅限预期区域', 'ok', '两包明文完全相同', 'A9'))
+            elif diffs['outside'] == 0:
                 checks.append(_res('C12', '与源包差异仅限预期区域', 'ok',
                                    '改动 %d 字节，全部落在 nflasha1/updater.sum；'
                                    '改动帧 %d..%d' % (diffs['inside'], diffs['first_frame'], diffs['last_frame']), 'A9'))

@@ -44,9 +44,9 @@ python -X utf8 tools/bodydata_verifykey/gui.py
 
 | Conclusion | Exit code | Meaning |
 | --- | --- | --- |
-| `全部通过` | 0 | Every listed check ran and passed. |
+| `全部通过` | 0 | Every requested check ran and passed. The comparison with the source package (C12, C13) is only requested by `--source`. |
 | `存在问题` | 2 | At least one check failed. Do not use the package. |
-| `未完成` | 3 | Nothing failed, but at least one check could not run (`SKIP`), for example because `squashfs-tools-ng` is missing. **Do not treat the package as verified.** |
+| `未完成` | 3 | Nothing failed, but at least one check could not run (`SKIP`), for example because `squashfs-tools-ng` is missing or `--fast` skipped the frame check. **Do not treat the package as verified.** |
 
 Exit code 1 means the command itself stopped with an error. With `--report`, the JSON lists the unchecked items in `skipped`.
 
