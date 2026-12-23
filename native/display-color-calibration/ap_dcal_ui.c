@@ -201,6 +201,7 @@ typedef struct {
     uint32_t hold_bypass;             /* Temporary raw comparison (按住对比原色 / Delete toggle) */
     uint32_t peeking;                 /* Drag-to-Peek: hides Top Bar, Drawer, Bottom Dock */
     uint32_t unsaved;                 /* 1 when modified since last load/save/reset */
+    uint32_t imported;                /* 1 while work_file is a profile from the card: its matrix and curves have no sliders */
     void    *screen_mgr;              /* Cached ScreenManager* for Menu-open check & closing */
     /* Touch state */
     uint32_t touch_down;
@@ -345,6 +346,13 @@ static int32_t clamp_i32(int32_t v, int32_t lo, int32_t hi) {
 }
 
 static void ui_build_file_from_state(dcal_file_t *f) {
+    if (g_ui.imported) {
+        /* Rebuilding this profile from the sliders would lose its matrix and curves; only the switches apply. */
+        f->lcd.flags &= ~DCAL_F_BYPASS;
+        if (g_ui.bypass || g_ui.hold_bypass)
+            f->lcd.flags |= DCAL_F_BYPASS;
+        return;
+    }
     uint8_t *raw = (uint8_t *)f;
     for (size_t i = 0u; i < sizeof(*f); i++) raw[i] = 0u;
 
@@ -441,6 +449,7 @@ static void ui_load_state_from_bridge(void) {
     g_ui.bypass = 0u;
     g_ui.hold_bypass = 0u;
     g_ui.unsaved = 0u;
+    g_ui.imported = 0u;
 
     if (ap_dcal_bridge_get_loaded(&g_ui.work_file)) {
         if ((g_ui.work_file.reserved[0] >> 16) == DCAL_UI_MAGIC) {
@@ -456,11 +465,17 @@ static void ui_load_state_from_bridge(void) {
             g_ui.bypass = meta & 1u;
             uint32_t p_idx = (meta >> 1) & 0x0Fu;
             g_ui.preset_idx = (p_idx < UI_PRESETS) ? p_idx : UI_PRESET_CUSTOM;
-        } else if (g_ui.work_file.lcd.flags & DCAL_F_GAIN) {
-            /* Approximate back-projection if profile came from SD/CLI */
-            g_ui.val[UI_P_R] = clamp_i32(((int32_t)g_ui.work_file.lcd.gain_q8[0] - 256) / 2, UI_PARAM_MIN, UI_PARAM_MAX);
-            g_ui.val[UI_P_G] = clamp_i32(((int32_t)g_ui.work_file.lcd.gain_q8[1] - 256) / 2, UI_PARAM_MIN, UI_PARAM_MAX);
-            g_ui.val[UI_P_B] = clamp_i32(((int32_t)g_ui.work_file.lcd.gain_q8[2] - 256) / 2, UI_PARAM_MIN, UI_PARAM_MAX);
+        } else {
+            g_ui.imported = 1u;
+            /* A file built with --disable is one that is switched off. */
+            g_ui.bypass = (g_ui.work_file.master_enable == 0u || (g_ui.work_file.lcd.flags & DCAL_F_BYPASS)) ? 1u : 0u;
+            g_ui.work_file.master_enable = 1u;
+            if (g_ui.work_file.lcd.flags & DCAL_F_GAIN) {
+                /* Approximate back-projection if profile came from SD/CLI */
+                g_ui.val[UI_P_R] = clamp_i32(((int32_t)g_ui.work_file.lcd.gain_q8[0] - 256) / 2, UI_PARAM_MIN, UI_PARAM_MAX);
+                g_ui.val[UI_P_G] = clamp_i32(((int32_t)g_ui.work_file.lcd.gain_q8[1] - 256) / 2, UI_PARAM_MIN, UI_PARAM_MAX);
+                g_ui.val[UI_P_B] = clamp_i32(((int32_t)g_ui.work_file.lcd.gain_q8[2] - 256) / 2, UI_PARAM_MIN, UI_PARAM_MAX);
+            }
         }
     }
 }
@@ -501,6 +516,7 @@ static void ui_trigger_reset(void) {
     g_ui.bypass = 0u;
     g_ui.hold_bypass = 0u;
     g_ui.unsaved = 0u;
+    g_ui.imported = 0u;
     g_ui.drawer_open = 0u;
     (void)ap_dcal_bridge_post_reset();
     ui_request_redraw();
@@ -515,6 +531,7 @@ static void ui_apply_preset(uint32_t idx) {
     if (idx > UI_PRESET_CUSTOM) {
         for (int i = 0; i < UI_PARAMS; i++)
             g_ui.val[i] = ui_preset_vals[idx][i];
+        g_ui.imported = 0u;
         g_ui.bypass = 0u;
         g_ui.hold_bypass = 0u;
         ui_push_live(DCAL_DIRTY_ALL);
@@ -536,6 +553,10 @@ static void ui_adjust_param(int32_t idx, int32_t new_val) {
     uint32_t dirty = DCAL_DIRTY_GAIN;
     if (idx == UI_P_SAT) dirty = DCAL_DIRTY_MTX2;
     else if (idx == UI_P_GAMMA || idx == UI_P_CONTRAST) dirty = DCAL_DIRTY_GAMMA;
+    if (g_ui.imported) {
+        g_ui.imported = 0u;
+        dirty = DCAL_DIRTY_ALL; /* the sliders replace the whole imported profile */
+    }
     ui_push_live(dirty);
     ui_request_redraw();
 }
@@ -544,7 +565,7 @@ static void ui_toggle_enable(void) {
     g_ui.bypass ^= 1u;
     g_ui.hold_bypass = 0u;
     g_ui.unsaved = 1u;
-    ui_push_live(DCAL_DIRTY_FLAGS);
+    ui_push_live(g_ui.imported ? DCAL_DIRTY_ALL : DCAL_DIRTY_FLAGS); /* the CP never got the curves of a disabled file */
     ui_request_redraw();
 }
 
@@ -1736,7 +1757,7 @@ void port_dcal_ui_post_mouse_rel(void *ws, uint32_t id, uint32_t btn, const void
     }
 }
 
-/* Test / telemetry helper */
+/* The bridge imports nothing from the card while the screen is open. */
 uint32_t ap_dcal_ui_is_open(void) {
     return g_ui.open;
 }

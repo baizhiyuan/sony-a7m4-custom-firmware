@@ -79,7 +79,8 @@ python native/display-color-calibration/dcal_calibrate.py fit-xyz `
 python native/display-color-calibration/dcal_calibrate.py inspect output/dcal.bin
 ```
 
-- **导入**：将生成的 `dcal.bin` 放入 SD 卡 **`PRIVATE/DCAL/dcal.bin`**，插入相机开机后 AP 会校验魔数与 CRC32、自动导入至 `/setting/dcal.bin` 并即时生效。
+- **导入**：将生成的 `dcal.bin` 放入 SD 卡 **`PRIVATE/DCAL/dcal.bin`**，插入相机开机后 AP 会校验魔数与 CRC32、自动导入至 `/setting/dcal.bin` 并即时生效。校色界面打开期间不会读卡，关闭后几秒内再导入。
+- **导入之后**：`开/关` 与 `按住对比原色` 只决定档案是否生效，不改动其中的数据。矩阵与 Gamma 曲线没有对应的滑块，因此移动任一滑块或选择预设后，整份档案会换成滑块的参数。这一行为只做过离线测试。
 - **紧急恢复**：若需从 SD 卡强制清零校色，在卡上新建空文件 **`PRIVATE/DCAL/dcal_reset.txt`** 插入开机即可自动删除 `/setting/dcal.bin` 并恢复原厂色。
 
 ---
