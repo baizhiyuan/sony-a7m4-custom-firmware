@@ -369,8 +369,14 @@ def extend_usb_uxc_bank(data: bytes, filename: str) -> bytes:
     return append_uxc_strings(data, additions)
 
 
-def discover_chain_targets(raw: bytes, ef, loads: list[tuple[int, int, int]]) -> tuple[dict[str, int], list[int]]:
-    """Discover existing MAIN_704 chain targets directly from the input appFw.so."""
+def discover_chain_targets(
+    raw: bytes, ef, loads: list[tuple[int, int, int]], *, allow_no_recording_lock: bool = False,
+) -> tuple[dict[str, int], list[int]]:
+    """Discover existing MAIN_704 chain targets directly from the input appFw.so.
+
+    Raises ValueError when the movie start/stop callback is not found, because the
+    SSD menu and daemon would then never learn that a recording is running.
+    """
     def get_u32(va: int) -> int:
         return struct.unpack("<I", raw[va_to_off(loads, va, 4):va_to_off(loads, va, 4) + 4])[0]
 
@@ -392,9 +398,9 @@ def discover_chain_targets(raw: bytes, ef, loads: list[tuple[int, int, int]]) ->
             f"vs vtable={rela_map[0x5886690]:#x}"
         )
 
-    # Locate the 4 MPR recording-callback BL sites inside MAIN_704's RX segment (if present)
+    # Locate the 4 MPR recording-callback BL sites inside MAIN_704's RX segment
     mpr_sites: list[int] = []
-    mpr_target = 0x1922274  # harmless fallback if MPR callback tracing is absent
+    mpr_target = 0x1922274  # harmless link target; unused while mpr_sites is empty
     known_sets = (
         (0x93A1070, [0x93A14D8, 0x93A15C0, 0x93A1634, 0x93A16A8]),  # full-log MAIN_704 (628)
         (0x93A026C, [0x93A06DC, 0x93A0750, 0x93A07C4, 0x93A0838]),  # lean MAIN_704 (601/621)
@@ -407,6 +413,12 @@ def discover_chain_targets(raw: bytes, ef, loads: list[tuple[int, int, int]]) ->
                 break
         except (KeyError, ValueError):
             continue
+    if not mpr_sites and not allow_no_recording_lock:
+        raise ValueError(
+            "Movie start/stop callback not found at a known address in this appFw.so. Without it the SSD "
+            "switch and slot are not locked while recording. Add the callback and its 4 call sites for this "
+            "build to known_sets, or pass --allow-no-recording-lock for an experiment without the lock."
+        )
     chain["main_trace_mpr_callback"] = mpr_target
     return chain, mpr_sites
 
@@ -549,7 +561,9 @@ def compile_stage1c_module(zig_exe: str, work_dir: Path, chain_targets: dict[str
     return code, bss_sz, syms
 
 
-def patch_appfw(input_ap: Path, output_ap: Path, zig_exe: str, work_dir: Path) -> dict:
+def patch_appfw(
+    input_ap: Path, output_ap: Path, zig_exe: str, work_dir: Path, *, allow_no_recording_lock: bool = False,
+) -> dict:
     from elftools.elf.elffile import ELFFile
 
     raw = input_ap.read_bytes()
@@ -564,7 +578,8 @@ def patch_appfw(input_ap: Path, output_ap: Path, zig_exe: str, work_dir: Path) -
         (s.header["p_offset"], s.header["p_vaddr"], s.header["p_filesz"])
         for s in ef.iter_segments() if s.header["p_type"] == "PT_LOAD"
     ]
-    chain_targets, mpr_sites = discover_chain_targets(raw, ef, loads)
+    chain_targets, mpr_sites = discover_chain_targets(
+        raw, ef, loads, allow_no_recording_lock=allow_no_recording_lock)
     code, bss_sz, syms = compile_stage1c_module(zig_exe, work_dir, chain_targets)
     assert RX_OFF >= len(raw) and len(code) <= RX_MAX and bss_sz <= RW_MAX
 
@@ -889,6 +904,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--output-uxc-dir", type=Path, default=Path("output/usb-ssd-recording/share/app"))
     ap.add_argument("--zig", default="zig", help="Path to zig 0.14+ executable (default: zig in PATH)")
     ap.add_argument("--report", type=Path, help="Optional JSON build report path")
+    ap.add_argument("--allow-no-recording-lock", action="store_true",
+                    help="Build even if the SSD settings cannot be locked during movie recording (experiments only)")
     args = ap.parse_args(argv)
 
     if not args.input_appfw and not args.input_uxc_dir:
@@ -898,7 +915,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.input_appfw:
         zig_exe = resolve_zig(args.zig)
         with tempfile.TemporaryDirectory(prefix="usb_ssd_s1c_") as tmp:
-            report["appFw"] = patch_appfw(args.input_appfw, args.output_appfw, zig_exe, Path(tmp))
+            report["appFw"] = patch_appfw(
+                args.input_appfw, args.output_appfw, zig_exe, Path(tmp),
+                allow_no_recording_lock=args.allow_no_recording_lock)
     if args.input_uxc_dir:
         rows = build_shared_uxc_dir(args.input_uxc_dir, args.output_uxc_dir)
         report["shared_uxc_count"] = len(rows)
