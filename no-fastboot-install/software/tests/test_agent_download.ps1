@@ -53,6 +53,22 @@ try {
     MustFail { & $Downloader -Manifest $manifest -Destination (Join-Path $script:area 'traversal') };$rows+='traversal-refused'
     NewFixture @('M4Agent_1.03/a.txt','M4Agent_1.03/A.txt');$manifest=Manifest
     MustFail { & $Downloader -Manifest $manifest -Destination (Join-Path $script:area 'alias') };$rows+='case-alias-refused'
+    foreach($version in '1.04','1.04.1') {
+        NewFixture @("M4Agent_$version/M4相机工具.exe");$manifest=Manifest
+        $next=Get-Content -LiteralPath $manifest -Raw -Encoding UTF8|ConvertFrom-Json
+        $next.version=$version;$next.platforms.'windows-x64'.root="M4Agent_$version"
+        $next|ConvertTo-Json -Depth 5|Set-Content -LiteralPath $manifest -Encoding UTF8
+        & $Downloader -Manifest $manifest -Destination (Join-Path $script:area $version) | Out-Null
+        if(-not (Test-Path -LiteralPath (Join-Path $script:area "$version/M4Agent_$version/M4相机工具.exe"))){throw 'next version not unpacked'}
+    }
+    $rows+='next-version-accepted'
+    $global:M4AgentDownloadTestContext.Calls=0
+    foreach($wrong in @(@('1.03','M4Agent_1.04'),@('1.04','m4agent_1.04'),@('1.04/..','M4Agent_1.04/..'),@('1','M4Agent_1'),@('1.04.','M4Agent_1.04.'),@($null,'M4Agent_'))) {
+        $next.version=$wrong[0];$next.platforms.'windows-x64'.root=$wrong[1]
+        $next|ConvertTo-Json -Depth 5|Set-Content -LiteralPath $manifest -Encoding UTF8
+        MustFail { & $Downloader -Manifest $manifest -Destination (Join-Path $script:area 'wrong-root') }
+    }
+    if($global:M4AgentDownloadTestContext.Calls -ne 0){throw 'wrong root downloaded'};$rows+='root-must-match-version'
     [pscustomobject]@{passed=$true;tests=$rows;network_requests=0;device_operations=0} | ConvertTo-Json -Compress
 } finally {
     Remove-Variable -Name M4AgentDownloadTestContext -Scope Global -ErrorAction SilentlyContinue
