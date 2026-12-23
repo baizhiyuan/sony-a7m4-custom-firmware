@@ -121,5 +121,32 @@ class ConnectionErrors(unittest.TestCase):
             self.assertFalse(row['flash_attempted'] or row['reboot_attempted'])
 
 
+class MaintenanceConnectionErrors(unittest.TestCase):
+    """The maintenance, enter and exit tools use Fastboot directly."""
+
+    def select(self, reply):
+        assets = unittest.mock.Mock()
+        assets.get.return_value = 'fastboot.exe'
+        devices = b'ILCE7M4-fastboot\tfastboot\r\n'
+        with patch('a7m4.transport.run', side_effect=[devices, reply]):
+            return Fastboot(assets).select()
+
+    def test_usb_failure_is_not_reported_as_another_model(self):
+        with self.assertRaises(core.ToolError) as caught:
+            self.select(FAILURE)
+        self.assertEqual(caught.exception.code, 'FASTBOOT_FAILED')
+        self.assertIn('AdbWriteEndpointSync', str(caught.exception))
+        self.assertIn('USB', caught.exception.hint)
+
+    def test_other_model_and_missing_model_are_still_refused(self):
+        for reply in (b'product: ILCE-7M5\r\n', b'Finished. Total time: 0.000s\r\n', b''):
+            with self.subTest(reply=reply), self.assertRaises(core.ToolError) as caught:
+                self.select(reply)
+            self.assertEqual(caught.exception.code, 'MODEL')
+
+    def test_valid_product_is_still_accepted(self):
+        self.assertEqual(self.select(PRODUCT)['product'], 'ILCE-7M4')
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
