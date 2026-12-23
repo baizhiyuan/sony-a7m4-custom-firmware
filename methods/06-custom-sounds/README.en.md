@@ -32,7 +32,7 @@ PRIVATE/
 3. Set the volume. Mechanical, electronic front-curtain and electronic shutters share this clip.
 4. To customize focus confirmation, select a separate WAV under Custom Focus Sound, using the same directory.
 
-Imported audio and filenames are saved internally and restored after power-on. The original card need not remain inserted. Existing saved clips remain usable; files for a new import belong in the directory above.
+Imported audio and filenames are saved internally and restored after power-on. The original card need not remain inserted. Existing saved clips remain usable; files for a new import belong in the directory above. **Formatting the card in the camera deletes the WAV files on it**; sounds already imported are kept. Keep a copy on your computer.
 
 **Custom sounds may not take effect immediately after power-on. Wait a few seconds before use.**
 
