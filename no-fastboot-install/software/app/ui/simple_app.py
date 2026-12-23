@@ -14,7 +14,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 import backend_bridge as bridge
-from data_paths import data_root
+from data_paths import data_root, p1_reminder
 from diagnostics import summary as diagnostic_summary
 import install_view
 from product_version import VERSION
@@ -107,7 +107,10 @@ class App:
         self.p1_label = ''
         self.step1_done = False
         self.step2_done = False
+        self.p1_reminder = p1_reminder(bridge.ROOT)
+        self.p1_unconfirmed = os.path.exists(self.p1_reminder)  # a p1 write was requested, its result is not known
         self.log_open = False
+        self._size_before_log = None
         self._poll_id = None
         self.local_backups = {'root': '', 'p1': [], 'dat4': [], 'other': []}
         self.partitions_data = []
@@ -115,8 +118,12 @@ class App:
 
         root.title(f'M4 相机工具 {VERSION}')
         root.configure(bg=BG)
-        root.geometry('880x740')
-        root.minsize(760, 620)
+        # 1366x768, or 1920x1080 at 125 % and more: the lower part of the window would be behind the taskbar.
+        small_screen = root.winfo_screenheight() < 1000
+        root.geometry('880x620' if small_screen else '880x800')
+        if small_screen and root.state() == 'normal':
+            root.state('zoomed')
+        root.minsize(760, 620 if small_screen else 740)
         root.protocol('WM_DELETE_WINDOW', self.close)
 
         style = ttk.Style()
@@ -175,14 +182,19 @@ class App:
         self._build_backup_tab(self.tab_backup)
 
         # ---- Bottom Progress, Result & Collapsible Log ----
-        status_card = tk.Frame(outer, bg=WHITE, padx=16, pady=10, highlightbackground='#d4ddd0', highlightthickness=1)
-        status_card.pack(fill='x', pady=(10, 0))
+        self.status_card = status_card = tk.Frame(outer, bg=WHITE, padx=16, pady=10, highlightbackground='#d4ddd0', highlightthickness=1)
+        # From the bottom up and before the notebook: without enough room, the lower part of the notebook is cut off.
+        status_card.pack(side='bottom', fill='x', pady=(10, 0), before=self.notebook)
 
         self.result = tk.StringVar(value='就绪：请先将相机设为 USB 大容量存储模式并点击「进入服务模式」。')
-        tk.Label(
+        if self.p1_unconfirmed:
+            self.result.set('上次写入 p1 没有收到结果。请等 5 分钟，再进入服务模式，点「检测 p1 状态」核对。')
+        self.result_label = tk.Label(
             status_card, textvariable=self.result, font=('Microsoft YaHei UI', 9, 'bold'),
             bg=WHITE, fg=INK, anchor='w', justify='left',
-        ).pack(fill='x')
+        )
+        self.result_label.pack(fill='x')
+        self.result_label.bind('<Configure>', lambda event: event.widget.configure(wraplength=event.width - 8))
 
         prog_row = tk.Frame(status_card, bg=WHITE)
         prog_row.pack(fill='x', pady=(6, 0))
@@ -194,8 +206,8 @@ class App:
             bg=WHITE, fg=MUTED, width=28, anchor='e',
         ).pack(side='left', padx=(10, 0))
 
-        footer = tk.Frame(outer, bg=BG)
-        footer.pack(fill='x', pady=(8, 0))
+        self.footer = footer = tk.Frame(outer, bg=BG)
+        footer.pack(side='bottom', fill='x', pady=(8, 0), before=status_card)
         self.log_button = tk.Button(
             footer, text='查看日志', command=self.toggle_log, bg=BG, fg=INK,
             relief='flat', cursor='hand2', font=('Microsoft YaHei UI', 9),
@@ -212,7 +224,7 @@ class App:
 
         self.log_frame = tk.Frame(outer, bg=WHITE, padx=10, pady=8, highlightbackground='#d4ddd0', highlightthickness=1)
         self.log = tk.Text(
-            self.log_frame, height=8, wrap='word', state='disabled',
+            self.log_frame, height=8 if root.winfo_screenheight() >= 800 else 4, wrap='word', state='disabled',
             bg='#f8faf7', fg=INK, relief='flat', font=('Consolas', 9),
         )
         scroll = ttk.Scrollbar(self.log_frame, command=self.log.yview)
@@ -226,9 +238,22 @@ class App:
             self.part_refresh_btn, self.part_backup_key_btn, self.part_backup_sel_btn,
         ]
 
+        if small_screen:
+            self._halve_gaps(root)
         self._load_local_backups_sync()
         self.refresh()
         self.poll()
+
+    def _halve_gaps(self, parent):
+        """Half of the space above and below every part, so that all of them fit on a small screen."""
+        for part in parent.winfo_children():
+            if isinstance(part, tk.Frame):
+                part.configure(pady=part.cget('pady') // 2)
+            if part.winfo_manager() == 'pack':
+                gap = part.pack_info()['pady']
+                above, below = gap if isinstance(gap, tuple) else (gap, gap)
+                part.pack_configure(pady=(above // 2, below // 2))
+            self._halve_gaps(part)
 
     # ---------------- Tab 1: 刷写 (Step 1: 修改版本号 + Step 2: 免签) ----------------
     def _build_flash_tab(self, tab):
@@ -432,7 +457,10 @@ class App:
         for btn in self._service_dependent_buttons:
             btn.configure(state=svc_btn_state)
 
-        if self.driver_blocked:
+        if self.p1_unconfirmed:
+            self.service_status_var.set('● 写入 p1 没有收到结果：请保持相机开机，不要取出电池，不要更新固件')
+            self.service_status_lbl.configure(fg=WARN)
+        elif self.driver_blocked:
             self.service_status_var.set('● 驱动需要重启电脑后生效，请保存工作并重启 Windows')
             self.service_status_lbl.configure(fg=WARN)
         elif self.service_active:
@@ -465,6 +493,13 @@ class App:
 
     # ---- Independent Action 2: 恢复 USB ----
     def recover_usb(self):
+        if self.p1_unconfirmed and not messagebox.askokcancel(
+            '写入 p1 没有收到结果',
+            '相机可能仍在写入 p1。恢复 USB 会让相机退出服务模式，可能打断写入。\n\n'
+            '请先等 5 分钟，再进入服务模式，点「检测 p1 状态」核对。仍要现在恢复 USB 吗？',
+            icon='warning', default='cancel', parent=self.root,
+        ):
+            return
         self._dispatch('recover_usb', {}, '正在退出服务模式并恢复普通 USB…')
 
     # ---- Flash Tab · Step 1: 修改版本号 ----
@@ -588,6 +623,7 @@ class App:
         p1 = payload.get('p1')
         if isinstance(p1, dict) and p1.get('trust_label'):
             self.p1_label = str(p1['trust_label'])
+            self._set_p1_unconfirmed(False)
             if p1.get('bypass_ready'):
                 self.step2_done = True
             self.p1_status_var.set(f"状态：{self.p1_label}（{str(p1.get('p1_sha256', ''))[:12]}…）")
@@ -597,6 +633,17 @@ class App:
             self.service_active = False
             if payload.get('phase') in ('USB_RESTORE_WINDOWS_RESTART', 'WINDOWS_RESTART_REQUIRED'):
                 self.driver_blocked = True
+
+    def _set_p1_unconfirmed(self, unconfirmed: bool):
+        self.p1_unconfirmed = unconfirmed
+        try:  # for the next start of the program; everything else works without the file
+            if unconfirmed:
+                self.p1_reminder.parent.mkdir(parents=True, exist_ok=True)
+                self.p1_reminder.touch()
+            else:
+                self.p1_reminder.unlink(missing_ok=True)
+        except OSError as error:
+            self._append_log(f'提醒文件无法更新，重新打开软件后，关于 p1 的提醒可能不对：{error}')
 
     def poll(self):
         if self.closed:
@@ -613,12 +660,7 @@ class App:
                 if value.get('folder'):
                     self.last_folder = value['folder']
             elif event == 'line':
-                self.log.configure(state='normal')
-                self.log.insert('end', value + '\n')
-                if int(self.log.index('end-1c').split('.')[0]) > 800:
-                    self.log.delete('1.0', '150.0')
-                self.log.see('end')
-                self.log.configure(state='disabled')
+                self._append_log(value)
             elif event == 'progress':
                 self.bar.stop()
                 self.bar.configure(mode='determinate', value=value[0] * 100)
@@ -636,14 +678,19 @@ class App:
                 diag = value.get('diagnostic') or payload.get('diagnostic') or {}
                 if diag.get('code') == 'WINDOWS_RESTART_REQUIRED' or '重启电脑' in str(value.get('summary') or ''):
                     self.driver_blocked = True
+                if diag.get('code') == 'P1_WRITE_RESULT_UNKNOWN':
+                    self._set_p1_unconfirmed(True)
                 self._load_local_backups_sync()
                 self.result.set(str(value.get('summary') or ('操作已完成。' if ok else '操作已停止，请查看日志。')))
-                if not ok and not self.log_open:
-                    self.toggle_log()
+                if not ok:
+                    self._append_log(self.result.get())
+                    if not self.log_open:
+                        self.toggle_log()
             elif event == 'error':
                 self.bar.stop()
                 self.progress_text.set('已停止')
                 self.result.set('操作已停止：' + str(value))
+                self._append_log(self.result.get())
                 if not self.log_open:
                     self.toggle_log()
             elif event == 'idle':
@@ -651,14 +698,35 @@ class App:
                 self.refresh()
         self._poll_id = self.root.after(150, self.poll)
 
+    def _append_log(self, text):
+        self.log.configure(state='normal')
+        self.log.insert('end', text + '\n')
+        if int(self.log.index('end-1c').split('.')[0]) > 800:
+            self.log.delete('1.0', '150.0')
+        self.log.see('end')
+        self.log.configure(state='disabled')
+
     def toggle_log(self):
         self.log_open = not self.log_open
+        self.log_button.configure(text='隐藏日志' if self.log_open else '查看日志')
+        resizable = self.root.state() == 'normal'  # not maximised
+        width, height = self.root.winfo_width(), self.root.winfo_height()
         if self.log_open:
-            self.log_frame.pack(fill='both', expand=False, pady=(8, 0))
-            self.log_button.configure(text='隐藏日志')
+            self.log_frame.pack(side='bottom', fill='x', pady=(8, 0), before=self.footer)
+            self._size_before_log = None
+            if resizable:  # make room for the log, but not beyond the lower edge of the screen
+                self.root.update_idletasks()
+                room = self.root.winfo_screenheight() - self.root.winfo_rooty() - 60
+                higher = max(height, min(self.root.winfo_reqheight(), room))
+                self._size_before_log = width, height, higher - height
+                self.root.geometry(f'{width}x{higher}')
         else:
             self.log_frame.pack_forget()
-            self.log_button.configure(text='查看日志')
+            if self._size_before_log:
+                old_width, old_height, added = self._size_before_log
+                if resizable:  # the user may have changed the size meanwhile
+                    old_width, old_height = width, min(height, max(old_height, height - added))
+                self.root.geometry(f'{old_width}x{old_height}')  # a maximised window uses this size only afterwards
 
     def open_records(self):
         target = Path(self.last_folder) if self.last_folder and Path(self.last_folder).exists() else data_root(bridge.ROOT)
@@ -669,13 +737,20 @@ class App:
         if getattr(self.jobs, 'busy', False):
             messagebox.showinfo('正在执行操作', '当前有相机通信或写入任务正在运行，请等待结束后再关闭。', parent=self.root)
             return
+        if self.p1_unconfirmed and not messagebox.askokcancel(
+            '写入 p1 没有收到结果',
+            '相机可能仍在写入 p1。关闭软件不会让相机退出服务模式，但请保持相机开机，不要取出电池，不要更新固件。\n\n'
+            '建议先等 5 分钟，再进入服务模式，点「检测 p1 状态」核对。仍要现在关闭软件吗？',
+            icon='warning', default='cancel', parent=self.root,
+        ):
+            return
         self.closed = True
         if self._poll_id is not None:
             self.root.after_cancel(self._poll_id)
             self._poll_id = None
         shutdown = getattr(self.jobs, 'shutdown', None)
         if callable(shutdown):
-            shutdown()
+            shutdown(stop_camera=not self.p1_unconfirmed)
         self.root.destroy()
 
 

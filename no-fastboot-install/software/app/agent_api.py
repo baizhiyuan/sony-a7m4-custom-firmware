@@ -12,7 +12,7 @@ import uuid
 
 from agent_guidance import PREPARE, next_request, request_action
 from agent_platform import capability, host, file_lock
-from data_paths import data_root
+from data_paths import data_root, p1_reminder
 from product_version import VERSION
 from state_io import atomic_json, read_json, claim_once
 
@@ -280,6 +280,18 @@ class Reporter:
                 pass
 
 
+def remind_in_window(store, unconfirmed):
+    """The window shows this at its next start: the result of a p1 write is unknown."""
+    reminder = p1_reminder(store.source)
+    try:
+        if unconfirmed:
+            reminder.touch()
+        else:
+            reminder.unlink(missing_ok=True)
+    except OSError:
+        pass  # the message for the agent does not depend on it
+
+
 def finish(store, value, flow):
     value.update(
         flow=flow,
@@ -304,6 +316,7 @@ def finish(store, value, flow):
         if flow.get('phase') == 'USB_RESTORE_COMPLETE':
             msg = '普通 USB 连接已恢复，本次恢复没有写入固件。'
         elif flow.get('ready_for_camera_install'):
+            remind_in_window(store, False)  # p1 has been read back and recognised
             ver = flow.get('dat4_version') or '6.00'
             usb_note = '普通 USB 已自动恢复。' if flow.get('normal_usb_restored') else '如需连接电脑传图，可随时执行 recover-usb 恢复普通 USB。'
             msg = (
@@ -323,6 +336,10 @@ def finish(store, value, flow):
             ask(value, *request)
         else:
             value['message'] = '当前结果需要核对，未自动重发任务。请保留记录，先阅读原始错误和失败阶段。'
+            unknown = value.get('diagnostic') or {}
+            if unknown.get('code') == 'P1_WRITE_RESULT_UNKNOWN':
+                value['message'] = unknown['message'] + unknown['next_step'] + '本任务不会重发写入。'
+                remind_in_window(store, True)
     store.save(value)
 
 

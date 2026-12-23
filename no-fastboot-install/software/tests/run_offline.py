@@ -39,6 +39,7 @@ SOURCE_CASES = (
     ('reader-cleanup', 'test_reader_cleanup_unit.py'),
     ('fault-matrix', 'test_fault_matrix_unit.py'),
     ('writer-faults', 'test_writer_faults_unit.py'),
+    ('p1-write-outcome', 'test_p1_write_outcome_unit.py'),
     ('operation-session', 'test_operation_session_unit.py'),
     ('state-io', 'test_state_io_unit.py'),
     ('runner', 'test_offline_runner.py'),
