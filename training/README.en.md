@@ -22,6 +22,8 @@ This directory contains research code and composable command entry points. It is
 
 The preparation was verified on Windows x64 with Python 3.12. Install `requirements.txt` and select an appropriate CPU/CUDA PyTorch build using its official instructions. Formal CUDA RGB16 replay additionally requires CUDA Toolkit/NVRTC; CPU can be selected explicitly. These tools neither install camera drivers nor access USB.
 
+Linux x64 works on the CPU (`--device cpu`): rescoring twelve Fujifilm looks reproduced the mean errors of the [published evaluation](../docs/custom-lut-training/README.en.md). CUDA on Linux has not been tested.
+
 ```powershell
 python -m pip install -r training/requirements.txt
 $assets = 'D:\M4-training-assets'
@@ -38,7 +40,7 @@ python training/run.py render --assets $assets --sony-edit $edit --srsettings $s
 
 1. Open `charts/SONY-v4.5-100MP-5300K.ARW` in an editor that supports this synthetic RAW.
 2. Fix the development profile, as-shot WB and exposure settings. Disable automatic grading, lens geometry correction and local effects. Set the input colour space and transfer curve required by the LUT, then apply it or your global grading recipe. The editor's base development contributes to the target appearance.
-3. Convert to sRGB and export a flattened **16-bit RGB TIFF, 11648×8736, with the original orientation and tile layout**, embedding sRGB ICC. Uncompressed, ZIP and LZW exports are supported. Preserve the 32×32 tile positions and check effective RAW cropping. See [target requirements](DATASETS.en.md).
+3. Convert to sRGB and export a flattened **16-bit RGB TIFF, 11648×8736, with the original orientation and tile layout**, embedding sRGB ICC (judged by what the profile does, not by its name). Uncompressed, ZIP and LZW exports are supported. Preserve the 32×32 tile positions and check effective RAW cropping. See [target requirements](DATASETS.en.md).
 4. Give the TIFF and recipe to the Agent, score the starting look, then fit it using the command below.
 
 `fit-chart` optimises the grid with the frozen M4 model and formally replays the exported integer JSON. Custom TIFF fitting assigns a new look ID so the candidate can coexist with the seed.

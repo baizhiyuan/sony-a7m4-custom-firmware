@@ -25,7 +25,7 @@ python training/prepare_sony.py --package 'D:\Downloads\IE410_2603a.dmg' `
   --sevenzip 'C:\Program Files\7-Zip\7z.exe' --output 'D:\Sony-reference'
 ```
 
-Pass the two actual paths printed by the script to run.py. Sony executables/constants are not redistributed here. Windows Edit.exe is not a substitute. Sony Look Bridge is pinned at `6302d69d6ecc827503c5f110579a7c579db101c7`; MIT source/licence are retained under `third_party`. On Windows, three libSystem math-library paths are patched to UCRT only in a runtime copy. No Sony application needs to run.
+Pass the two actual paths printed by the script to run.py. Sony executables/constants are not redistributed here. Windows Edit.exe is not a substitute. Sony Look Bridge is pinned at `6302d69d6ecc827503c5f110579a7c579db101c7`; MIT source/licence are retained under `third_party`. On Windows and Linux, three libSystem math-library paths are patched to UCRT and libm respectively, only in a runtime copy. No Sony application needs to run.
 
 ## Dimensions and replay
 
