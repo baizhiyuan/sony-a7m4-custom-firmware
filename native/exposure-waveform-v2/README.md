@@ -25,3 +25,7 @@ Both CP and AP layers are built automatically by the existing unified standalone
 2. **AP (`appFw.so` + 34 shared `string_*.uxc` banks)**: built via [`native/usb-ssd-recording/build_usb_ssd_ap_uxc.py`](../usb-ssd-recording/build_usb_ssd_ap_uxc.py).
 
 No Sony firmware binaries are bundled in this repository.
+
+## Host Test
+
+`python -m pytest -q tests/test_exposure_waveform.py` compiles both halves for the PC and checks orientation, mirroring and alert marks on made-up metering values. It needs a C compiler on x86-64 Linux and is skipped elsewhere.
