@@ -113,7 +113,7 @@ def build(args):
 | 只检查fastboot连接.bat | 只枚举设备和查询型号 |
 | 安装Fastboot驱动.bat | 打开随包 WinUSB 驱动安装器 |
 
-一般维护入口保留本次完整备份、待写内容确认与写后全读。一键救砖没有第二次交互确认，详细适用条件见[救砖指南](methods/00-sd-recovery/README.md)。包内不含固件 DAT、机身备份或预制分区。
+一般维护入口保留本次完整备份、待写内容确认与写后全读。写入失败或读回不一致时不要退出 Fastboot，先看[写入失败时](fastboot/README.md#写入失败时)。一键救砖没有第二次交互确认，详细适用条件见[救砖指南](methods/00-sd-recovery/README.md)。包内不含固件 DAT、机身备份或预制分区。
 
 `setup.bat` 在便携包中仅检查随包资源，不联网安装。`vendor/manifest.local.json` 是随包资源清单，不是机身状态。
 
