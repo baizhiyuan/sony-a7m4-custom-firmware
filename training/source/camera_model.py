@@ -6,16 +6,21 @@ This implementation does not require a running Sony application or a camera.
 from pathlib import Path
 import ctypes as C
 import hashlib
+import json
 import os
 import sys
 import numpy as np
 import torch
 import support as w
+import host_grid
 import pixel_bridge
+from bridge_cache import BridgeCache
 from response_network import Response
 
 torch.set_num_threads(1)
 torch.backends.cuda.matmul.allow_tf32 = False
+
+SOURCE = Path(__file__).read_bytes()  # the code that runs here, even if the file is edited later
 
 
 def runtime_libm(name=os.name, platform=sys.platform):
@@ -28,6 +33,8 @@ def runtime_libm(name=os.name, platform=sys.platform):
 
 
 class CameraModel:
+    bridge_cache = None
+
     def __init__(self, assets, sony_edit=None, srsettings=None, device='cuda'):
         self.assets = Path(assets).resolve()
         self.device = device
@@ -65,12 +72,14 @@ class CameraModel:
         self.response.to(device).eval().requires_grad_(False)
         self.bridge_tables = {}
         self.identity = self.configure()
+        self.bridge_cache = BridgeCache(self.runtime / 'bridge-cache', self.bridge_facts())
 
     def configure(self):
         manifest = w.read(self.contract['sources']['upstream_manifest']['path'])
         upstream = w.HERE.parent / 'third_party'
         # Patch Windows/Linux libm paths in a writable per-run copy, retaining MIT source.
-        runtime = Path(os.environ.get('M4_TRAINING_CACHE', self.assets/'_runtime')) / 'sonylook'
+        self.runtime = Path(os.environ.get('M4_TRAINING_CACHE', self.assets/'_runtime'))
+        runtime = self.runtime / 'sonylook'
         runtime.mkdir(parents=True, exist_ok=True)
         patched = []
         library = runtime_libm()
@@ -113,20 +122,36 @@ class CameraModel:
         """Differentiable post-native operator; RGB in 0..255, grid in native units."""
         return self.respond(self.bridge(rgb), grid)
 
+    def bridge_facts(self):
+        """Everything that decides the values of bridge_table(), apart from its size."""
+        return [json.dumps(self.grid_model, sort_keys=True), json.dumps(self.calibration, sort_keys=True),
+                np.asarray(self.anchor_grid, np.float64).tobytes(), SOURCE, pixel_bridge.SOURCE, host_grid.SOURCE,
+                torch.__version__, torch.device(self.device).type]
+
+    def bridge_table(self, size):
+        """bridge() for every table node, in chunks of 32768."""
+        saved = self.bridge_cache.load(size) if self.bridge_cache else None
+        if saved is not None:
+            return [torch.as_tensor(saved[start:start+32768], device=self.device)
+                    for start in range(0,len(saved),32768)]
+        axis = np.linspace(0,255,size)
+        samples = np.stack(np.meshgrid(axis,axis,axis,indexing='ij'),-1).reshape(-1,3)
+        table = [self.bridge(samples[start:start+32768]) for start in range(0,len(samples),32768)]
+        if self.bridge_cache:
+            self.bridge_cache.save(size, torch.cat(table).cpu().numpy())
+        return table
+
     def bake(self, native, size=129):
         """The formal table keeps the established node order and 32768 chunk size.
 
         The bridge part is the slow one and is the same for every look, so it is
-        kept for later tables of this model.
+        kept for later tables of this model and, on disk, for later runs.
         """
         grid = np.asarray(native['parameters']['grid']['photo']).reshape(3,5,9,9)
         table = np.empty((size**3,3))
         with torch.no_grad():
             if size not in self.bridge_tables:
-                axis = np.linspace(0,255,size)
-                samples = np.stack(np.meshgrid(axis,axis,axis,indexing='ij'),-1).reshape(-1,3)
-                self.bridge_tables[size] = [self.bridge(samples[start:start+32768])
-                                            for start in range(0,len(samples),32768)]
+                self.bridge_tables[size] = self.bridge_table(size)
             for index,base in enumerate(self.bridge_tables[size]):
                 table[index*32768:(index+1)*32768] = self.respond(base,grid).cpu().numpy()
         return table.reshape(size,size,size,3)

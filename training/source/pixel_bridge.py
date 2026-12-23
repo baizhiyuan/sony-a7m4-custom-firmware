@@ -1,6 +1,9 @@
+from pathlib import Path
 import torch
 import grid_base as gf
 import host_grid
+
+SOURCE = Path(__file__).read_bytes()  # part of the bridge cache key
 
 def torch_correction(model,rgb):
     import torch

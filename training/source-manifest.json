@@ -29,13 +29,13 @@
     },
     {
       "path": "training/MODEL.en.md",
-      "bytes": 4883,
-      "sha256": "afa500ae5da37b2a4dbae6e798f3e39165159b205fe258eb6dbbc6e08d662281"
+      "bytes": 5369,
+      "sha256": "5fddb988ed006c1a64d798073300908791a7b9e2369f3dae424a83606d3dd9be"
     },
     {
       "path": "training/MODEL.md",
-      "bytes": 5225,
-      "sha256": "e5e5a0bb88b2c3a212c177f52a4117f5308e6d4fbbfc19fef99deae61df6deda"
+      "bytes": 5679,
+      "sha256": "4e32401124e9a35c1157e2eb95887f259b1dd15e2005ed013685e9e2ea766bad"
     },
     {
       "path": "training/prepare_sony.py",
@@ -79,8 +79,8 @@
     },
     {
       "path": "training/source/camera_model.py",
-      "bytes": 9057,
-      "sha256": "a7f2f1f2d52aab9f6e3a9b5f7abceab90fe41e6f51d9a7df9ab22c8f3107c009"
+      "bytes": 10263,
+      "sha256": "dfc6e2345a1880e1b66b86629b48d1ddc3339cc08f6965b83ec74d167d884d41"
     },
     {
       "path": "training/source/cc1_effective.py",
@@ -139,8 +139,8 @@
     },
     {
       "path": "training/source/host_grid.py",
-      "bytes": 650,
-      "sha256": "259103c3ea65b54a3c5265ba7fb584bd3662e2ec798896ddb4b6c37f6fe734ed"
+      "bytes": 745,
+      "sha256": "fc97dcf7e8b4f12ef1120fd91bc04f16688a11d64d4a752f05128c81afd487b2"
     },
     {
       "path": "training/source/integer_search.py",
@@ -179,8 +179,8 @@
     },
     {
       "path": "training/source/pixel_bridge.py",
-      "bytes": 2257,
-      "sha256": "b4d316cb688b6e8773b9efb9258cdc85604343680266b42a8cb37ea603adb5e0"
+      "bytes": 2352,
+      "sha256": "45e2cad38ee4ed82d23d1048b0bb434b3c008b121d8a2cd7d4070e190e8d5aee"
     },
     {
       "path": "training/source/response_network.py",
@@ -401,6 +401,16 @@
       "path": "training/tests/test_runtime_platform.py",
       "bytes": 1067,
       "sha256": "f8cd7f425d0ed6fe48cb20d5e1eb674c9e2afcb995024ee43e159ec19c895f41"
+    },
+    {
+      "path": "training/source/bridge_cache.py",
+      "bytes": 2032,
+      "sha256": "13a70a6d03c748b8e071a08f7c55c03e476c55ad1c6501825caf3c79303b25ef"
+    },
+    {
+      "path": "training/tests/test_bridge_cache.py",
+      "bytes": 4876,
+      "sha256": "805b0113a19a0e724be8d544caa2201c13edc727a59a6e63399b8c96f3b99e98"
     }
   ],
   "proprietary_Sony_runtime_included": false,
