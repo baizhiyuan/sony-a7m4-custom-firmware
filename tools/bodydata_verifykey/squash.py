@@ -24,6 +24,7 @@ def resolve_tools_dir(root=None):
     if env_dir:
         candidates.append(env_dir)
     candidates.extend([
+        os.path.join(repo_root, 'vendor', 'local', 'squashfs'),   # docs/setup.md 的登记布局
         os.path.join(repo_root, 'vendor', 'local', 'bin'),
         os.path.join(repo_root, 'local', 'squashfs-tools-ng'),
         os.path.join(pkg_dir, 'squashfs-tools-ng'),

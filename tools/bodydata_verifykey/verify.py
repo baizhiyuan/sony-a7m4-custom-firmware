@@ -3,6 +3,7 @@
 
 检查项对应本工作区公开方法（GitHub 项目 doc 的四种库 + 重新签名方案）的
 全部可离线验证断言；每项给出 通过 / 失败 / 跳过 与证据。
+跳过表示没有检查到，不算通过：只要有一项跳过，整体结论就不是“全部通过”。
 """
 import hashlib
 import os
@@ -18,12 +19,14 @@ class VerifyError(RuntimeError):
     pass
 
 
-def _resolve_optional(value, default_name):
-    """显式路径必须存在；留空则用密钥目录默认文件，目录或文件不存在时返回 None。"""
+def _resolve_optional(value, default_name, use_default):
+    """显式路径必须存在；留空时按需使用密钥目录默认文件，不使用或文件不存在则返回 None。"""
     if value:
         if not os.path.isfile(value):
             raise VerifyError('找不到密钥文件：%s' % value)
         return os.path.abspath(value)
+    if not use_default:
+        return None
     cand = os.path.join(config.KEY_DIR, default_name)
     return cand if os.path.isfile(cand) else None
 
@@ -35,8 +38,10 @@ def _res(cid, title, status, detail, spec=None):
 def verify(path, pub_pem=None, priv_pem=None, tools_dir=None, source=None, deep=True,
            log=print, progress=None):
     checks = []
-    pub_path = _resolve_optional(pub_pem, config.PUB_PEM_NAME)
-    priv_path = _resolve_optional(priv_pem, config.PRIV_PEM_NAME)
+    # 默认密钥是一对：只要指定了其中一个，就不再拿公开密钥对的另一半去比较
+    use_default = not pub_pem and not priv_pem
+    pub_path = _resolve_optional(pub_pem, config.PUB_PEM_NAME, use_default)
+    priv_path = _resolve_optional(priv_pem, config.PRIV_PEM_NAME, use_default)
     if pub_path:
         log('验签公钥：%s' % pub_path)
 
@@ -50,7 +55,7 @@ def verify(path, pub_pem=None, priv_pem=None, tools_dir=None, source=None, deep=
         parsed = ufu.parse(path)
     except ufu.UfuError as exc:
         checks.append(_res('C1', 'UFU 容器结构', 'fail', str(exc), 'A1'))
-        return {'path': path, 'checks': checks, 'ok': False}
+        return {'path': path, 'checks': checks, 'ok': False, 'skipped': []}
     geo = ufu.fdat_geometry(parsed)
     tags = [c['tag'] for c in parsed['chunks']]
     expected = ['DATV', 'PROV', 'UDID', 'FDAT', 'DEND']
@@ -114,7 +119,7 @@ def verify(path, pub_pem=None, priv_pem=None, tools_dir=None, source=None, deep=
         fs = fat12.Fat12(nf1)
         initrd = fs.initrd()
     except Exception as exc:                                    # noqa: BLE001
-        checks.append(_res('C9', 'verifyKey 入口', 'skip', '无法取出 nflasha1：%s' % exc, 'A6'))
+        checks.append(_res('C9', 'verifyKey 入口', 'fail', '无法取出 nflasha1：%s' % exc, 'A6'))
         nf1 = None
 
     if nf1 is not None:
@@ -158,6 +163,7 @@ def verify(path, pub_pem=None, priv_pem=None, tools_dir=None, source=None, deep=
         checks.append(_res('C9', 'verifyKey 入口 = %s（%s）' % (config.STUB_TEXT, config.STUB.hex()),
                            status, detail, 'A6'))
 
+    if nf1 is not None:                       # 以下两项不需要外部工具
         # p1chksum / vmlinux
         try:
             chk = fs.p1chksum()
@@ -262,6 +268,8 @@ def verify(path, pub_pem=None, priv_pem=None, tools_dir=None, source=None, deep=
                 checks.append(_res('C12', '与源包差异仅限预期区域', 'fail',
                                    '有 %d 字节改动落在预期区域之外（首个 @%#x）'
                                    % (diffs['outside'], diffs['first_outside']), 'A9'))
+        except VerifyError as exc:            # 两包的帧结构不同，已经是差异
+            checks.append(_res('C12', '与源包差异仅限预期区域', 'fail', str(exc), 'A9'))
         except Exception as exc:                                # noqa: BLE001
             checks.append(_res('C12', '与源包差异仅限预期区域', 'skip', str(exc), 'A9'))
 
@@ -286,8 +294,9 @@ def verify(path, pub_pem=None, priv_pem=None, tools_dir=None, source=None, deep=
     if hi:
         info.update({'version': hi['version'], 'model': '0x%08X' % hi['model'],
                      'frames': geo['frames'], 'size': parsed['size']})
-    ok = all(c['status'] in ('ok', 'warn', 'skip') for c in checks)
-    return {'path': path, 'checks': checks, 'ok': ok, 'info': info,
+    ok = all(c['status'] in ('ok', 'warn') for c in checks)
+    skipped = [c['id'] for c in checks if c['status'] == 'skip']
+    return {'path': path, 'checks': checks, 'ok': ok, 'skipped': skipped, 'info': info,
             'sha256': _sha256_file(path)}
 
 
@@ -440,7 +449,7 @@ def _compare_plain(a_path, b_path, ranges, prog=None):
         idx = np.argwhere(diff)
         base = frame * config.FRAME_PAYLOAD
         for f_i, col in idx:
-            off = base + int(f_i) * config.FRAME_PAYLOAD + 4 + int(col)
+            off = base + int(f_i) * config.FRAME_PAYLOAD + int(col)      # diff 已去掉 4B 帧头
             if any(lo <= off < lo + ln for lo, ln in ranges):
                 inside += 1
             else:
