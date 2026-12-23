@@ -16,7 +16,7 @@ Test focus with an AF-S half-press, then switch to MF and take an electronic sin
 
 ## File parameters and checksums
 
-All three files are integer PCM (format 1), 44,100 Hz, 16-bit stereo, within the parser's 1 MiB / 5-second limit. Durations below are calculated from PCM frame counts; the camera picker has no duration column. This publication checked file format and integrity without adding any new hardware test claim.
+All three files are integer PCM (format 1), 44,100 Hz, 16-bit stereo, within the 512 KiB / 5-second import limit. Durations below are calculated from PCM frame counts; the camera picker has no duration column. This publication checked file format and integrity without adding any new hardware test claim.
 
 | File | Bytes | PCM frames | Duration |
 |---|---:|---:|---:|
