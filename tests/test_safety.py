@@ -7,6 +7,7 @@ import pytest
 from a7m4.common import ToolError, sha256, read_json, atomic_json
 from a7m4.demo import DemoTransport, settings_image
 from a7m4.engine import Engine, validate_backup
+from a7m4.maintenance import run_maintenance
 from a7m4.fat import Fat
 from a7m4.patching import set_version, version, new_keypair, public_key, patch_library
 from a7m4.transport import parse_partitions, Fastboot
@@ -231,6 +232,51 @@ def test_restore_own_backup(setup):
     restore = engine.prepare("restore", partition="nflasha2")
     engine.apply(restore["plan_id"], restore["confirmation"])
     assert version(device.images["nflasha2"]) == "6.02"
+
+
+def fail_version_write(engine, device, damage):
+    """Prepare a version change whose write leaves the partition as damage(image)."""
+    plan = engine.prepare("set_version", value="6.00")
+    write = device.flash
+    device.flash = lambda partition, path: device.images.update(
+        {partition.name: damage(Path(path).read_bytes())})
+    with pytest.raises(ToolError) as error:
+        engine.apply(plan["plan_id"], plan["confirmation"])
+    device.flash = write
+    assert error.value.code == "READBACK_MISMATCH"
+
+
+def restore_entry(device, home, folder, partition):
+    """Drive the workflow behind the restore BAT in a new process-like session."""
+    shown = []
+
+    def answer(prompt):
+        if "backup folder" in prompt:
+            return str(folder)
+        if "Partition:" in prompt:
+            return partition
+        return prompt.splitlines()[1] if "Type exactly" in prompt else ""
+
+    engine = Engine(transport=device, home=home)
+    run_maintenance(engine, action="restore", enter=False, read=answer, write=shown.append)
+    return json.loads(shown[-1])
+
+
+def test_restore_entry_recovers_a_failed_write_from_the_earlier_backup(setup):
+    engine, device = ready(setup)
+    before, original = engine.backup, device.images["nflasha2"]
+    fail_version_write(engine, device, lambda image: image[:-1] + b"\xff")
+    assert restore_entry(device, engine.home, before, "nflasha2")["status"] == "verified"
+    assert device.images["nflasha2"] == original
+
+
+def test_restore_entry_stops_without_writing_when_settings_are_unreadable(setup):
+    engine, device = ready(setup)
+    before = engine.backup
+    fail_version_write(engine, device, lambda image: bytes(4096) + image[4096:])
+    with pytest.raises(ToolError) as error:
+        restore_entry(device, engine.home, before, "nflasha2")
+    assert error.value.code == "FAT" and device.writes == []
 
 
 def test_restore_other_camera_backup_rejected(setup, tmp_path):

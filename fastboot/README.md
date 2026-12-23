@@ -16,6 +16,7 @@
 | [查看或设置固件版本.bat](../advanced/查看或设置固件版本.bat) | 查看版本，或修改相机报告的版本号 |
 | [刷入验签跳过版更新器.bat](../advanced/刷入验签跳过版更新器.bat) | 从本机备份生成自有公钥及 verifyKey 补丁，确认后刷写并读回 |
 | [恢复官方验签公钥.bat](../advanced/恢复官方验签公钥.bat) | 从同机官方原始备份恢复更新器公钥及验签代码 |
+| [恢复已备份的分区.bat](../advanced/恢复已备份的分区.bat) | 从同机完整备份恢复指定的一个分区，确认后刷写并读回 |
 | [一键救砖_从SD卡恢复.bat](../advanced/一键救砖_从SD卡恢复.bat) | 相机已进入 Fastboot 时，准备恢复标志并重启，由机内更新器读取卡槽1的 BODYDATA.DAT |
 | [只检查fastboot连接.bat](../advanced/只检查fastboot连接.bat) | 只枚举设备和查询型号，不读写分区或重启 |
 | [安装Fastboot驱动.bat](../advanced/安装Fastboot驱动.bat) | 打开随包 WinUSB 安装器，新电脑首次安装需管理员确认 |
@@ -53,6 +54,17 @@ SquashFS 目录可直接包含 EXE/DLL，或使用其原发行包的 `bin/` 结�
 
 源码分别位于 [a7m4](../a7m4/) 和 [source](source/)。启动文件的来源、构建资料及许可范围见 [SOURCES.md](SOURCES.md)，文件身份见 [assets/manifest.json](assets/manifest.json)。
 
+### 写入失败时
+
+如果提示 `READBACK_MISMATCH`，或写入中途报错：
+
+1. 不要退出 Fastboot、不要重启，保持相机供电和连接。
+2. 运行“恢复已备份的分区”。它会先重新完整备份，再询问备份目录和分区名。
+3. 备份目录填**写入之前**的那份完整备份。留空会使用刚做的备份，其中的分区可能已经写坏。
+4. 分区名填出错的那一个：修改版本对应 `nflasha2`，刷入更新器对应 `nflasha1`。
+
+工具只接受同一台相机、内容核对一致的备份。`nflasha2` 损坏较重时，第 2 步会在重新备份后停止（例如提示 `FAT`），这个入口也就不能恢复它。此时停在 Fastboot、保持供电，保留全部备份和 `plans` 记录，带上完整提示求助；不要改用其他机身的镜像。
+
 ## 从 SD 卡恢复
 
 先确认相机已进入 Fastboot，并将适用的 `BODYDATA.DAT` 放在卡槽1根目录。运行“只检查fastboot连接”确认连接，再运行“一键救砖_从SD卡恢复”。脚本备份恢复所需的六个分区，核对更新环境，准备并写入恢复标志，完整读回后发出重启；该恢复备份不等于全部 eMMC 备份。
@@ -68,6 +80,7 @@ python -m a7m4 maintain --action backup --already-fastboot
 python -m a7m4 maintain --action set_version --already-fastboot
 python -m a7m4 maintain --action unlock --already-fastboot
 python -m a7m4 maintain --action restore_official --already-fastboot
+python -m a7m4 maintain --action restore --already-fastboot
 python -m a7m4 exit
 ```
 
