@@ -139,6 +139,7 @@ https://github.com/Erlla/sony-a7m4-custom-firmware/blob/main/no-fastboot-install
 | **白平衡优先优化** | 沿用原有 AWB 优先入口，优化为：氛围优先 `−1`、标准 `0`、白色优先 `97`。 | [查看指南](methods/10-awb-priority/README.md) |
 | **机内 LCD 屏幕校色** | 挂接 CP VPH P1 硬件色彩引擎（RGB 增益 + 列主序 3×3 `MTX2` + 49 点 Gamma），仅校准 LCD 且保持 EVF 原厂色、零 NV 写入；集成 60 fps 实拍对比调色工作台（支持 SD 配置文件开关、纯整数反分解微调与 `−50..+50` 滑块，布局参考 `nolan2628/ZVE10-Plugin`）。 | [查看指南](methods/18-display-color-calibration/README.md) |
 | **实时曝光波形图 V2 与直方图水平线** | 移植自 `Hearts-Ace/sony-a7r5-custom-firmware`；在 `设置 → 显示选项` 原生新增「波形图显示」与「直方图水平线」开关，基于 CP 1200+ 分区 OPD 测光实时绘制波形图（适配全部 10 种拍照纵横比、OpenGate 3:2、横竖屏与翻转屏镜像，支持热切换且保持回放 Y/R/G/B 原厂直方图），并支持在 EVF/LCD 直方图与波形图页叠加原厂双轴电子水平仪。 | [查看指南](methods/20-exposure-waveform-v2/README.md) |
+| **更多视频纵横标记** | 在 `拍摄 → 标记显示 → 纵横标记` 中打开机内已有的 `9:16`、`4:5`、`1:1`、`17:9`、`1.91:1`、`2:1`、`2.39:1`，并可把与 `1.66:1` 几乎相同的 `15:9` 换成 `16:9`（方便 OpenGate 3:2 拍摄时预看 16:9 裁切）；只改只读数据，不增加代码。 | [查看指南](methods/24-more-marker-ratios/README.md) |
 
 ### 📸 静态拍摄、声音与菜单交互
 
