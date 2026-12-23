@@ -44,7 +44,7 @@ python -X utf8 tools/bodydata_verifykey/gui.py
 
 | Conclusion | Exit code | Meaning |
 | --- | --- | --- |
-| `全部通过` | 0 | Every requested check ran and passed. The comparison with the source package (C12, C13) is only requested by `--source`. |
+| `全部通过` | 0 | Every requested check ran and passed. C7 needs a public key, C14 a private key, and the comparison with the source package (C12, C13) needs `--source`; a check that was not requested is not listed. |
 | `存在问题` | 2 | At least one check failed. Do not use the package. |
 | `未完成` | 3 | Nothing failed, but at least one check could not run (`SKIP`), for example because `squashfs-tools-ng` is missing or `--fast` skipped the frame check. **Do not treat the package as verified.** |
 

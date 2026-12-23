@@ -289,7 +289,7 @@ def verify(path, pub_pem=None, priv_pem=None, tools_dir=None, source=None, deep=
             else:
                 checks.append(_res('C13', 'initrd 内只有 verifyKey/PEM 改动', 'ok',
                                    '%d 个成员名称/类型/大小/权限/链接一致；'
-                                   '仅 4 个库各改 8 字节、PEM 整体替换，其余文件逐字节相同'
+                                   '最多只有 4 个库各改 8 字节、PEM 整体替换，其余文件逐字节相同'
                                    % res['total'], 'A10'))
         except Exception as exc:                                # noqa: BLE001
             checks.append(_res('C13', 'initrd 内只有 verifyKey/PEM 改动', 'skip', str(exc), 'A10'))

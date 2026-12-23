@@ -14,6 +14,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, utils
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+WARM_BOOT_MARKERS = (b"WBI3", b"WBI4")
+
 
 def need(condition, message):
     if not condition:
@@ -37,7 +39,7 @@ def crc_region(stream, start, count):
 
 
 def verify(dat, plain, public_pem, warm_boot_marker=b"WBI3"):
-    need(warm_boot_marker in (b"WBI3", b"WBI4"), "Unsupported expected warm-boot marker")
+    need(warm_boot_marker in WARM_BOOT_MARKERS, "Unsupported expected warm-boot marker")
     public = serialization.load_pem_public_key(public_pem)
     need(public.key_size == 2048, "RSA-2048 required")
     with Path(dat).open("rb") as source, Path(plain).open("rb") as reference:
@@ -128,8 +130,8 @@ def verify(dat, plain, public_pem, warm_boot_marker=b"WBI3"):
         position, _ = members["0700_part_image/dev/nflasha5"]
         reference.seek(position)
         marker = exact(reference, 4)
-        need(marker == warm_boot_marker,
-             f"Warm-boot marker is {marker!r}, expected {warm_boot_marker!r}; choose the expected one with --warm-boot-marker")
+        hint = "; choose the expected one with --warm-boot-marker" if marker in WARM_BOOT_MARKERS else ""
+        need(marker == warm_boot_marker, f"Warm-boot marker is {marker!r}, expected {warm_boot_marker!r}{hint}")
     return {"blocks_verified": block_count, "plaintext_sha256": plain_hash.hexdigest(),
             "plaintext_size": plain_size, "compared_byte_for_byte": True, "rsa_signature_verified": True,
             "dend_crc_verified": True, "header_crc_verified": True, "images_crc_verified": checked,
