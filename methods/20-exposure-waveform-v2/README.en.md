@@ -72,7 +72,8 @@ LCD @ 0x02195FE4 (8-col table, w1==5)"]
 
 ### 2. "Level on Histogram" Overlay Switch (`Setup → Display Option → Level on Histogram`)
 
-- Placed directly below `Waveform Display` inside `Setup → Display Option` (swaps dormant `MID 0x0444` with `MID 0x0446` in `Group 0x3a[12]`; defaults to Off to match stock NVRAM `0`, visible in both Still and Movie modes).
+- Placed directly below `Waveform Display` inside `Setup → Display Option` (swaps dormant `MID 0x0444` with `MID 0x0446` in `Group 0x3a[12]`; defaults to Off, visible in both Still and Movie modes). The switch lives in Sony's hidden setting `0x081D`, whose factory value `3` counts as Off. Its value check accepts only `0`, `1` and the factory value `3`: if the factory value is refused, the camera refuses the whole settings file (`Save/Load Settings → Load`), and with Sony's default check it skips the saved choice.
+- The switch follows the owner's choice. While recording movies and with HDMI, USB power, Wi-Fi or USB host mode, Sony forces the effective value of this setting to 0 and locks the menu entry. The menu and the level read the owner's choice instead and the lock is removed, so both keep working in these states.
 - Hooks A7M4's **EVF (`0x0218538c`, 5-column visibility table `x1 == 30`)** and **LCD (`0x02195fe4`, 8-column visibility table `w1 == 5`)** DISP Histogram visibility checks (note: A7M4's EVF/LCD table structures are swapped relative to A7R5).
 - When enabled, Sony's native dual-axis electronic level gauge overlays cleanly on the DISP Histogram screen for both the standard histogram and Waveform V2.
 
@@ -96,6 +97,7 @@ LCD @ 0x02195FE4 (8-col table, w1==5)"]
 - **Offline Emulation**:
   - CP (Unicorn ARM Thumb-2): verified all 5 hooks, `"WFM3"` packing, 10 aspect ratios + OpenGate 3:2, stale-tick zeroing, and `0xe8 "WFMO"` orientation reception.
   - AP (Unicorn ARM64 across dual ASLR bases `0x7000000000` and `0x7f12340000`): verified `0x081b`/`0x081d` validators, EVF/LCD level overlay, stock Playback `geom_idx 5..8` passthrough, 2938-rect waveform draw across custom aspects, flip-screen mirror `mapping == 4`, and `ON → OFF → ON` hot-toggle; zero forbidden relocations and zero Cortex-A53 LSE atomics.
+  - Offline run of the code in Sony's own `appFw.so`: settings files holding the factory value `3`, On or Off load and restore the saved value; while recording movies and with HDMI, USB power, Wi-Fi and USB host mode (Sony's state `usb_host_running`), the menu and the level keep the owner's choice and both On and Off can be selected. **Not yet tested on a camera.**
 - **On-Camera Verification (Sony ILCE-7M4 Unified Main `6.39`)**:
   - Confirmed working on ILCE-7M4 alongside the Auto Review Custom Creative Look fix; live RAM `ulogio` capture confirmed 4K FF recording remains locked on `0x5002` (`3504×2336`, STP `3504×2304`, zero degradation).
 - **Boundaries**:

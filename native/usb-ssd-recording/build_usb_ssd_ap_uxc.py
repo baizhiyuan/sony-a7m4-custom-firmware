@@ -46,6 +46,22 @@ CDNG_DIR = HERE.parent / "cinemadng-raw-video"
 RX_VA, RX_OFF, RX_MAX = 0x09400000, 0x05FC0000, 0x20000
 RW_VA, RW_OFF, RW_MAX = 0x09420000, 0x05FE0000, 0x40000
 
+# "Level on Histogram" lives in Sony's hidden setting 0x081d (factory value 3). Sony keeps two copies: the owner's choice
+# at this address, and at 0x07FF1A38 the value after the camera's blocking rules, which force 0 while recording and with
+# HDMI, USB power, Wi-Fi or USB host mode.
+LEVEL_CHOICE_VA = 0x07FF1A40
+
+# Relocations of the two Display Option entries: slot -> (Sony's function, ours). The first two are the value checks.
+# "Save/Load Settings -> Load" needs both: if a check refuses the factory value (3 for 0x081d), the camera can refuse the
+# whole file, and with Sony's default check 0x294FF0C it skips the saved value without a message.
+DISPLAY_OPTION_RELA = {
+    0x5618398: (0x294FF0C, "wfm2_val_081b"),
+    0x56183C8: (0x294FF0C, "wfm2_val_081d"),
+    0x5948A70: (0x1C4DF1C, "wfm2_menu_0446_get"),
+    0x5948AA0: (0x1C4DCEC, "wfm2_menu_0446_disabled"),
+}
+NO_LOCK_FUNCTION = 0x1086
+
 FORBIDDEN_LSE_PREFIXES = (
     "ldadd", "ldclr", "ldeor", "ldset", "ldsmax", "ldsmin", "ldumax", "ldumin",
     "stadd", "stclr", "steor", "stset", "swp", "cas",
@@ -716,6 +732,33 @@ def discover_chain_targets(
     return chain, mpr_sites
 
 
+def patch_level_menu(getva, putva) -> None:
+    """Patch MID 0x0446 (Level on Histogram): descriptor and 2 options, On=1 and Off=0; the factory value 3 counts as Off.
+
+    The number at option+0x74 selects Sony's function that locks the option while recording and with HDMI, USB power,
+    Wi-Fi or USB host mode. Our options get Sony's number for "no such function".
+    """
+    assert getva(0x059489F8, 4) == struct.pack("<I", 0x021C6D92)
+    putva(0x059489F8, struct.pack("<I", 0x0204E8C4))
+    putva(0x05948A04, struct.pack("<I", 0x0204E8C5))
+    putva(0x05948A24, struct.pack("<II", 0, 0))
+    putva(0x05948A4A, b"\x01\x00")
+    putva(0x05948A4C, struct.pack("<I", 2))
+    for opt_va, exp_t, new_t, exp_h, new_h, exp_raw, new_raw, exp_lock in (
+        (0x04037770, 0x021C6213, 0x0200A024, 0x021C6D93, 0x0204E8C6, 0, 1, 0x0AD8),
+        (0x040377F0, 0x021C6211, 0x0200A00F, 0x021C6D81, 0x0204E8C7, 1, 0, 0x0AD9),
+    ):
+        assert getva(opt_va + 0x08, 4) == struct.pack("<I", exp_t)
+        assert getva(opt_va + 0x10, 4) == struct.pack("<I", exp_h)
+        assert getva(opt_va + 0x34, 4) == struct.pack("<I", exp_raw)
+        assert getva(opt_va + 0x74, 2) == struct.pack("<H", exp_lock)
+        putva(opt_va + 0x08, struct.pack("<I", new_t))
+        putva(opt_va + 0x10, struct.pack("<I", new_h))
+        putva(opt_va + 0x34, struct.pack("<I", new_raw))
+        putva(opt_va + 0x6A, b"\x01\x00")
+        putva(opt_va + 0x74, struct.pack("<H", NO_LOCK_FUNCTION))
+
+
 def compile_stage1c_module(zig_exe: str, work_dir: Path, chain_targets: dict[str, int]) -> tuple[bytes, int, dict[str, int]]:
     from capstone import Cs, CS_ARCH_ARM64, CS_MODE_ARM
     from elftools.elf.elffile import ELFFile
@@ -762,7 +805,7 @@ def compile_stage1c_module(zig_exe: str, work_dir: Path, chain_targets: dict[str
         "ap_native_setup_cont": 0x01885700,
         "ap_native_update_cont": 0x018857D8,
         "wfm2_native_081b_val": 0x07FF19F8,
-        "wfm2_native_081d_val": 0x07FF1A38,
+        "wfm2_native_081d_val": LEVEL_CHOICE_VA,
         "wfm2_native_direction_val": 0x080E3180,
         "wfm2_native_mapping_val": 0x07FE5208,
         # Method 22 HSB MenuDB leaf anchor
@@ -850,7 +893,8 @@ def compile_stage1c_module(zig_exe: str, work_dir: Path, chain_targets: dict[str
         "usb_get_menu_value_text_hook", "usb_media_other_open_screen_hook",
         "usb_power_off_run_hook", "usb_power_on_run_hook", "usb_power_off_cancel_run_hook",
         "wfm2_ap_on_notify", "wfm2_ap_setup_entry", "wfm2_ap_update_entry",
-        "wfm2_evf_hist_disp_hook", "wfm2_lcd_hist_disp_hook", "wfm2_val_081b",
+        "wfm2_evf_hist_disp_hook", "wfm2_lcd_hist_disp_hook",
+        *(name for _, name in DISPLAY_OPTION_RELA.values()),
         "cdng_toggle_super_35mm_hook", "cdng_set_super_35mm_hook",
         "cdng_rec_start_entry_hook", "cdng_rec_start_entry_alt_hook",
         "cdng_rec_start_guard_43_hook", "cdng_rec_start_guard_44_hook",
@@ -1078,23 +1122,7 @@ def patch_appfw(
     putva(0x03EB29C4, struct.pack("<I", 0x140))
     putva(0x03EB29D4, struct.pack("<I", 0x13F))
 
-    assert getva(0x059489F8, 4) == struct.pack("<I", 0x021C6D92)
-    putva(0x059489F8, struct.pack("<I", 0x0204E8C4))
-    putva(0x05948A04, struct.pack("<I", 0x0204E8C5))
-    putva(0x05948A24, struct.pack("<II", 0, 0))
-    putva(0x05948A4A, b"\x01\x00")
-    putva(0x05948A4C, struct.pack("<I", 2))
-    for opt_va, exp_t, new_t, exp_h, new_h, exp_raw, new_raw in (
-        (0x04037770, 0x021C6213, 0x0200A024, 0x021C6D93, 0x0204E8C6, 0, 1),
-        (0x040377F0, 0x021C6211, 0x0200A00F, 0x021C6D81, 0x0204E8C7, 1, 0),
-    ):
-        assert getva(opt_va + 0x08, 4) == struct.pack("<I", exp_t)
-        assert getva(opt_va + 0x10, 4) == struct.pack("<I", exp_h)
-        assert getva(opt_va + 0x34, 4) == struct.pack("<I", exp_raw)
-        putva(opt_va + 0x08, struct.pack("<I", new_t))
-        putva(opt_va + 0x10, struct.pack("<I", new_h))
-        putva(opt_va + 0x34, struct.pack("<I", new_raw))
-        putva(opt_va + 0x6A, b"\x01\x00")
+    patch_level_menu(getva, putva)
 
     # 2f. Method 22: Shooting > Drive Mode (Group 0x05) — MID 0x0123 High-Speed Burst
     hsb_data_patches = (
@@ -1347,8 +1375,7 @@ def patch_appfw(
         0x59CDAC0: (0x34BA328, "usb_power_off_cancel_run_hook"),
         0x58F7B10: (0x1C07FD0, "usb_get_menu_value_text_hook"),
         0x58F86C0: (0x1C07FD0, "usb_get_menu_value_text_hook"),
-        0x5618398: (0x294FF0C, "wfm2_val_081b"),
-        0x56183C8: (0x294FF0C, "wfm2_val_081b"),
+        **DISPLAY_OPTION_RELA,
         0x592A570: (0x1C752B4, "hsb_menu_0123_get"),
         0x592A578: (0x1CA56A0, "hsb_menu_0123_set"),
         0x592A580: (0x1CD3558, "hsb_menu_0123_commit"),

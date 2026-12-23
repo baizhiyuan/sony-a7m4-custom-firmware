@@ -73,6 +73,7 @@
       "waveform_toggle": {
         "mid": "0x0443",
         "apid": "0x081b",
+        "factory_value": 1,
         "desc_va": "0x059147f8",
         "native_val_va": "0x07ff19f8",
         "validator_rela_va": "0x05618398",
@@ -81,12 +82,19 @@
       "histogram_level_toggle": {
         "mid": "0x0446",
         "apid": "0x081d",
+        "factory_value": 3,
         "desc_va": "0x059489f8",
-        "native_val_va": "0x07ff1a38",
+        "native_val_va": "0x07ff1a40",
+        "value_after_blocking_rules_va": "0x07ff1a38",
         "validator_rela_va": "0x056183c8",
+        "validator": "0x0294ff0c -> wfm2_val_081d (accepts 0, 1 and the factory value 3; with the default check 0x0294ff0c the camera skips the saved value)",
+        "sony_name": "setting_still_monitor_low_brightness (0 OFF, 1 2_SEC, 3 10_SEC); in 6.02 its timer 0x03645040 reads only apid 0x081e",
+        "get_rela_va": "0x05948a70 (0x01c4df1c -> wfm2_menu_0446_get)",
+        "disabled_rela_va": "0x05948aa0 (0x01c4dcec -> wfm2_menu_0446_disabled)",
         "swapped_with_dormant_mid": "0x0444 (Group 0x3a[12] <-> Group 0x3b[1])",
         "swap_rela_vas": ["0x0510be40", "0x0510c018"],
-        "options_va": ["0x04037770 (On=1)", "0x040377f0 (Off=0, NVRAM default)"]
+        "options_va": ["0x04037770 (On=1)", "0x040377f0 (Off=0; factory value 3 also counts as Off)"],
+        "option_lock_function": "option+0x74: 0x0ad8 / 0x0ad9 -> 0x1086 (none)"
       }
     },
     "branch_hooks": {

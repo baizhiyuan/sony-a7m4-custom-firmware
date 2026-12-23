@@ -9,8 +9,11 @@
  */
 .text
 
-/* 1. Validator for unlocked menu parameters apid=0x081b (波形图显示) and apid=0x081d (直方图水平线).
- *    Accepts {0, 1}; returning non-zero marks the value valid in check_available_param (0x0295006c).
+/* 1. Validators for the unlocked menu parameters; returning non-zero marks the value valid in
+ *    check_available_param (0x0295006c). Both are needed to load a saved settings file:
+ *    - A refused value can make the camera refuse the whole file, so the factory value must be valid.
+ *    - Sony's default check (0x0294ff0c) marks a parameter as unused: its saved value is skipped without a message.
+ *    apid=0x081b (波形图显示): accepts {0, 1}, factory value 1 = Off.
  */
 .section .text.wfm2_val_081b, "ax", %progbits
 .balign 4
@@ -22,9 +25,50 @@ wfm2_val_081b:
     ret
 .size wfm2_val_081b, . - wfm2_val_081b
 
+/*    apid=0x081d (直方图水平线): accepts {0, 1, 3}, factory value 3 = Off. */
+.section .text.wfm2_val_081d, "ax", %progbits
+.balign 4
+.global wfm2_val_081d
+.type wfm2_val_081d, %function
+wfm2_val_081d:
+    cmp     w0, #3
+    b.eq    .Lwfm2_val_081d_factory
+    cmp     w0, #2
+    cset    w0, lo
+    ret
+.Lwfm2_val_081d_factory:
+    mov     w0, #1
+    ret
+.size wfm2_val_081d, . - wfm2_val_081d
+
+/* 1b. Menu entry 直方图水平线 (MID 0x0446, apid 0x081d): show the owner's choice, 1 = On, everything else = Off.
+ *     Sony's own functions for this entry use the value after the camera's blocking rules. That value is 0 and the entry
+ *     is greyed out while recording and with HDMI, USB power, Wi-Fi or USB host mode, where the level is still useful.
+ */
+.section .text.wfm2_menu_0446_get, "ax", %progbits
+.balign 4
+.global wfm2_menu_0446_get
+.type wfm2_menu_0446_get, %function
+wfm2_menu_0446_get:
+    adrp    x9, wfm2_native_081d_val
+    ldr     w9, [x9, :lo12:wfm2_native_081d_val]
+    cmp     w9, #1
+    cset    w0, eq
+    ret
+.size wfm2_menu_0446_get, . - wfm2_menu_0446_get
+
+.section .text.wfm2_menu_0446_disabled, "ax", %progbits
+.balign 4
+.global wfm2_menu_0446_disabled
+.type wfm2_menu_0446_disabled, %function
+wfm2_menu_0446_disabled:
+    mov     w0, #0
+    ret
+.size wfm2_menu_0446_disabled, . - wfm2_menu_0446_disabled
+
 /* 2a. Hook at 0x0218538c (B): EVF DISP Histogram visibility column on A7M4.
  *     5-col table (0x042ebaf0), x1 = sxtw(widget_id) * 5; widget 6 (No419_Digitallevel) => x1 == 30.
- *     When apid 0x081d == 1 (On; default 0 = Off), return 1 so native dual-axis electronic level
+ *     When apid 0x081d == 1 (On; factory value 3 = Off), return 1 so native dual-axis electronic level
  *     displays simultaneously on Histogram & Waveform EVF screens.
  */
 .section .text.wfm2_evf_hist_disp_hook, "ax", %progbits
@@ -48,7 +92,7 @@ wfm2_evf_hist_disp_hook:
 
 /* 2b. Hook at 0x02195fe4 (B): LCD DISP Histogram visibility column on A7M4.
  *     8-col table (0x042f2b98), x1 = sxtw(widget_id); widget 5 (No242_Digitallevel) => w1 == 5.
- *     When apid 0x081d == 1 (On; default 0 = Off), return 1 so native dual-axis electronic level
+ *     When apid 0x081d == 1 (On; factory value 3 = Off), return 1 so native dual-axis electronic level
  *     displays simultaneously on Histogram & Waveform LCD screens.
  */
 .section .text.wfm2_lcd_hist_disp_hook, "ax", %progbits
