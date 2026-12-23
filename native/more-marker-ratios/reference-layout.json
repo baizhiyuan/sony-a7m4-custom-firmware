@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "feature": "more-marker-ratios",
+  "target": "Sony ILCE-7M4 (A7 IV) 6.02-derived appFw.so",
+  "primary_binary": "nflasha15:/lib/appFw.so",
+  "checked_inputs": [
+    {
+      "name": "official 6.02",
+      "sha256": "1e1b9202eaa69198f20df03dbfdab2f103b206cc4ebcd2e7bd817e6a710018a2"
+    },
+    {
+      "name": "v0.1.6",
+      "sha256": "199f41b21a41b09a1ecff028ea04b170c83e74e2d46431faee6b97eb98a1d20b"
+    }
+  ],
+  "setting": {
+    "id": "0x64a",
+    "name": "setting_marker_display_aspect"
+  },
+  "stock_code_used": [
+    {
+      "va": "0x024d14dc",
+      "purpose": "locks every value that the list of accepted values lacks (start-up)"
+    },
+    {
+      "va": "0x0294fe78",
+      "purpose": "checks a value against that list (settings file)"
+    },
+    {
+      "va": "0x024386c4",
+      "purpose": "hands the marker value to the screen"
+    },
+    {
+      "va": "0x018acf84",
+      "purpose": "draws the marker lines"
+    }
+  ],
+  "patches": [
+    {
+      "group": "more",
+      "va": "0x0401115a",
+      "original_hex": "0000",
+      "patched_hex": "0100",
+      "description": "show 9:16 in the menu"
+    },
+    {
+      "group": "more",
+      "va": "0x040111da",
+      "original_hex": "0000",
+      "patched_hex": "0100",
+      "description": "show 4:5 in the menu"
+    },
+    {
+      "group": "more",
+      "va": "0x0401125a",
+      "original_hex": "0000",
+      "patched_hex": "0100",
+      "description": "show 1:1 in the menu"
+    },
+    {
+      "group": "more",
+      "va": "0x0401155a",
+      "original_hex": "0000",
+      "patched_hex": "0100",
+      "description": "show 17:9 in the menu"
+    },
+    {
+      "group": "more",
+      "va": "0x040116da",
+      "original_hex": "0000",
+      "patched_hex": "0100",
+      "description": "show 1.91:1 in the menu"
+    },
+    {
+      "group": "more",
+      "va": "0x0401175a",
+      "original_hex": "0000",
+      "patched_hex": "0100",
+      "description": "show 2:1 in the menu"
+    },
+    {
+      "group": "more",
+      "va": "0x0401185a",
+      "original_hex": "0000",
+      "patched_hex": "0100",
+      "description": "show 2.39:1 in the menu"
+    },
+    {
+      "group": "more",
+      "va": "0x04aba890",
+      "original_hex": "0100000001010101000101000001000000",
+      "patched_hex": "0101010101010101010101010101010000",
+      "description": "accept the values of the seven ratios"
+    },
+    {
+      "group": "16-9",
+      "va": "0x040113f8",
+      "original_hex": "8d611c02ffffffff79611c02",
+      "patched_hex": "8e611c02ffffffff7a611c02",
+      "description": "name the entry 15:9 16:9"
+    },
+    {
+      "group": "16-9",
+      "va": "0x037fa114",
+      "original_hex": "0006090b0e1114171a1d202325282b",
+      "patched_hex": "0006090b0e112b171a1d202325282b",
+      "description": "draw 16:9 for this entry"
+    }
+  ],
+  "patcher": "native/more-marker-ratios/patch_marker_ratios.py"
+}
