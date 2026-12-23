@@ -23,6 +23,8 @@ HERE = Path(__file__).resolve().parent
 SOFTWARE = HERE.parent
 SOURCE_CASES = (
     ('rpc-worker', 'test_rpc_worker_unit.py'),
+    ('commit-verification', 'test_commit_verification_unit.py'),
+    ('p1-rules', 'test_p1_rules_unit.py'),
     ('connection-wait', 'test_connection_wait_unit.py'),
     ('menu-continuation', 'test_menu_continuation_unit.py'),
     ('analysis-cache', 'test_analysis_cache_unit.py'),
