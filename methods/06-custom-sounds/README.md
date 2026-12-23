@@ -16,7 +16,7 @@ AF-S / AF-A 合焦可使用单独的音频或恢复原厂默认提示。两类�
 
 ## 文件放置与操作
 
-将 WAV 放在所用 SD 卡根目录下的 **`PRIVATE/M4ROOT/GENERAL/SOUNDS/`**：
+将 WAV 放在所用存储卡根目录下的 **`PRIVATE/M4ROOT/GENERAL/SOUNDS/`**。SD 卡与 CFexpress Type A 卡使用同一路径；CFexpress 卡没有 `PRIVATE` 文件夹时，请自行新建：
 
 ```text
 PRIVATE/
@@ -45,7 +45,7 @@ PRIVATE/
 | 静音模式 | 两个自定义声音均不播放；解除后按原有选择恢复 |
 | 文件列表 | 显示 WAV 文件名和橙色选框，使用音频专用确认文字 |
 
-建议使用短促的整数 PCM WAV：格式 1、单／双声道、8/16/24/32 位、8–192 kHz，单文件最多 1 MiB、最长 5 秒。压缩或浮点 WAV、损坏的 RIFF/chunk 和不安全文件名会被拒绝。可下载维护者授权公开的 [YEAH.WAV、DAGOU.WAV 和 JIAO.WAV 示例](../../examples/custom-sounds/README.md)。
+建议使用短促的整数 PCM WAV：格式 1、单／双声道、8/16/24/32 位、8–192 kHz，单文件最多 **512 KiB（524,288 字节）**、最长 5 秒，两项都要满足。44.1 kHz、16 位、双声道约 2.97 秒就达到 512 KiB；需要更长的声音时，改用单声道或更低的采样率。**超过 512 KiB 的文件不会出现在导入列表中，也没有提示。** 目录内的可用 WAV 请保持在 59 个以内，超过上限时整个列表会变空。压缩或浮点 WAV、损坏的 RIFF/chunk 和不安全文件名会被拒绝。可下载维护者授权公开的 [YEAH.WAV、DAGOU.WAV 和 JIAO.WAV 示例](../../examples/custom-sounds/README.md)。
 
 原厂“音频信号／对焦提示音”关闭时，自定义对焦声也不出声。对焦声由相机实际的合焦确认事件触发；拍照与合焦相继发生时，播放最后触发的声音。
 
