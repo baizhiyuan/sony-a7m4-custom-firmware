@@ -56,3 +56,9 @@ def test_wrong_checksum_is_refused_for_templates_and_extra_files(tmp_path, name)
 def test_other_warm_boot_marker_names_the_option_to_use(tmp_path):
     with pytest.raises(ValueError, match="WBI4.*--warm-boot-marker"):
         audit(tmp_path, TEMPLATES, boot=b"WBI4")
+
+
+def test_unsupported_warm_boot_marker_does_not_suggest_another_option(tmp_path):
+    with pytest.raises(ValueError, match="WBI2") as stopped:
+        audit(tmp_path, TEMPLATES, boot=b"WBI2")
+    assert "--warm-boot-marker" not in str(stopped.value)
