@@ -13,7 +13,7 @@ This directory provides the authored source for two composable UI updates docume
 python native/custom-lut/fn-menu/rename_uxc.py --input-dir local/uxc-in --output-dir output/uxc-renamed --report output/uxc-rename-report.json
 ```
 
-`--input-dir` should contain locally extracted `string_<lang>.uxc` (34 common banks with LUT UI language resources) and/or `string_<lang>_{horizontal,vertical}.uxc` (68 orientation banks). Existing deduplicated records, sound strings, aspect strings and unrelated entries remain byte-identical.
+`--input-dir` should contain locally extracted `string_<lang>.uxc` (34 common banks with LUT UI language resources) and/or `string_<lang>_{horizontal,vertical}.uxc` (68 orientation banks that already contain `0x0200AB75`). Sony's original banks have neither string; the script stops on them. Existing deduplicated records, sound strings, aspect strings and unrelated entries remain byte-identical.
 
 ### 2. Compile `fn_grid_req.c`
 

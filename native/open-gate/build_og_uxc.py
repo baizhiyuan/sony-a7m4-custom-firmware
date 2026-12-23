@@ -147,11 +147,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--report", type=Path, help="Optional JSON report path")
     args = parser.parse_args(argv)
 
+    # Not _horizontal, _vertical, _f, _g and _func_j
+    banks = [p for p in sorted(args.input_dir.glob("string_*.uxc")) if p.name.count("_") == 1]
+    if not banks:
+        parser.error("No common string_<lang>.uxc files found in --input-dir")
+
     args.output_dir.mkdir(parents=True, exist_ok=True)
     rows = []
-    for p in sorted(args.input_dir.glob("string_*.uxc")):
-        if p.name.endswith(("_horizontal.uxc", "_vertical.uxc", "_f.uxc")):
-            continue
+    for p in banks:
         raw = p.read_bytes()
         rid, out = extend_shared_uxc(raw, p.name, allow_any_start=args.allow_any_start)
         (args.output_dir / p.name).write_bytes(out)
