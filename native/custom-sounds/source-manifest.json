@@ -133,7 +133,7 @@
     },
     {
       "path": "native/custom-sounds/worker/src/convert.c",
-      "sha256": "e7628fe2f2686ba71c661599dc25cceba12c852b9fede19a8ad18d979d352de0",
+      "sha256": "06f597b1c8db95afb954ebaa8ec72ec0a48374ad64a80ae4497f56170c8e5ee0",
       "module": "worker"
     },
     {
