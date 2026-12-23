@@ -389,8 +389,8 @@
     },
     {
       "path": "training/tests/test_fit_grid.py",
-      "bytes": 4226,
-      "sha256": "9be9ac6d2473b408977f4e7a864a826742e651944d7e6d43a53f70e844770d9b"
+      "bytes": 5024,
+      "sha256": "a1afd865cb439041cf1286a523d386c49b8033c5174264159aacc5cf4789b6e2"
     },
     {
       "path": "training/tests/test_prepare_sony.py",
