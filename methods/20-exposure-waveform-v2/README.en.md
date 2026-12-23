@@ -65,7 +65,7 @@ LCD @ 0x02195FE4 (8-col table, w1==5)"]
   - Covers all 4 native still aspect ratios (`3:2`, `16:9`, `4:3`, `1:1`) plus all 6 custom ratios from [Method 7](../07-custom-aspect-ratios/README.en.md) (`17:6`, `65:24`, `5:4`, `7:6`, `21:9 (7:3)`, `2.35:1 (47:20)` via `0x0011D000`);
   - Reads OpenGate state (`0x00117100`) in Movie mode so [OpenGate 3:2](../11-open-gate/README.en.md) (`4K / 5.7K / 3.5K OG`) automatically matches the 3:2 active frame;
   - Scales the waveform plot proportionally inside the `217×101` histogram container (`< 0.37%` aspect error).
-- **Orientation & Flip-Screen Sync**: Monitors camera orientation and flip-screen mirror state (`mapping == 4`) and sends `0xe8 "WFMO"` updates to CP so landscape, CW90/CCW90 portrait, and selfie flip views stay left-to-right aligned.
+- **Orientation & Flip-Screen Sync**: Monitors camera orientation and flip-screen mirror state (`mapping == 4`) and sends `0xe8 "WFMO"` updates to CP so landscape, CW90/CCW90 portrait, and selfie flip views stay left-to-right aligned. In landscape only the rear screen is mirrored; the waveform in the viewfinder and on HDMI keeps its direction.
 - **Instant Hot Toggle & 100% Stock Playback**:
   - Toggling `Waveform Display` immediately switches between Waveform V2 and the restored factory histogram without rebooting;
   - **Playback Y/R/G/B histograms (`geom_idx 5..8`) bypass the hook completely** and remain 100% stock.

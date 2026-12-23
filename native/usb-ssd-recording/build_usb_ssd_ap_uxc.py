@@ -765,6 +765,7 @@ def compile_stage1c_module(zig_exe: str, work_dir: Path, chain_targets: dict[str
         "wfm2_native_081d_val": 0x07FF1A38,
         "wfm2_native_direction_val": 0x080E3180,
         "wfm2_native_mapping_val": 0x07FE5208,
+        "wfm2_native_display_output_val": 0x0802FB60,
         # Method 22 HSB MenuDB leaf anchor
         "hsb_menu_0123_leaf_va": 0x0592A4F8,
         # Method 23 CDNG 4-row MenuDB & interlock bindings
