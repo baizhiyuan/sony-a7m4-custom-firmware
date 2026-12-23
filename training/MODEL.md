@@ -59,3 +59,5 @@ python training/prepare_sony.py --package 'D:\Downloads\IE410_2603a.dmg' `
 ### 连续迭代的复用接口
 
 `frozen_table.FrozenTable(model)`一次缓存零网格桥接，之后按同样129³节点／32768分块生成不同网格的正式表，不降采样；需要保留旧表时复制其返回缓冲。`spatial_native.native_pixels`复用已解码的带邻域RAW图集，在原生参数改变后重新渲染ROI。图集的linear文件为uint16 RGB14，selection.npz含y、x、ends；使用原图ROI及12像素邻域，改变空间算子后应重新核对邻域范围。两者分别缓存后段桥接和RAW前段，不允许用旧原生像素代替新Gamma／矩阵的结果。
+
+`render-chart`、`fit-chart`等命令第一次运行时，会把算好的129³桥接表存到`bridge-cache`，位置是素材包的`_runtime`，或环境变量`M4_TRAINING_CACHE`指定的文件夹，约26 MB。之后在同一台电脑上运行时直接读取，结果与重新计算逐位相同；请不要与其他电脑共用。模型文件、桥接代码、PyTorch版本或CPU／CUDA有变化时会自动重算。这个文件夹可以随时删除。
