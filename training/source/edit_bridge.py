@@ -2,6 +2,11 @@ import struct
 import numpy as np
 import support as w
 
+# Position and unit of the renderer's eight colour gains in a row of the look file.
+GAIN_ORDER = (3, 0, 1, 2, 7, 4, 5, 6)
+GAIN_SCALE = (1, 1, 1, 1, 2, 2, 2, 2)
+
+
 def photo_payloads(value):
     """JSON -> observed selected RAW fields. No extra color conversion."""
     p = value['parameters']['photo']
@@ -18,8 +23,7 @@ def photo_payloads(value):
     axis = w.native.gamma_x(decoded_gamma['divisions'])
     cc = {}
     for tag, vals in zip((0x7842, 0x7844, 0x7845), p['coefficients']['values']):
-        cc[tag] = struct.pack('<8h', *[vals[k] * (1 if i < 4 else 2)
-                                     for i, k in enumerate((3, 0, 1, 2, 7, 4, 5, 6))])
+        cc[tag] = struct.pack('<8h', *[vals[k] * scale for k, scale in zip(GAIN_ORDER, GAIN_SCALE)])
     return dict(matrix96=struct.pack('<96h', *packed.tolist()), matrix9=matrix9,
                 gamma=struct.pack('<128i', *[2 * y for y in gamma[:127]], 2 * gamma[-1]),
                 gamma_axis=struct.pack('<128i', *[32 * x for x in axis[:127]], 32 * axis[-1]), cc=cc)
