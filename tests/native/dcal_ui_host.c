@@ -88,3 +88,5 @@ int32_t host_value(int32_t i) { return g_ui.val[i]; }
 int32_t host_selected(void) { return g_ui.param_sel; }
 uint32_t host_flag(int32_t what) { return what == 0 ? g_ui.open : what == 1 ? g_ui.drawer_open : what == 2 ? g_ui.bypass : what == 3 ? g_ui.hold_bypass : what == 4 ? g_ui.preset_idx : what == 5 ? g_ui.peeking : g_ui.focus_zone; }
 void host_set(int32_t i, int32_t v) { g_ui.val[i] = v; }
+void host_choose(uint32_t preset, uint32_t drawer) { g_ui.preset_idx = preset; g_ui.drawer_open = drawer; }
+uint32_t host_has_letter(uint32_t code) { return dcal_find_glyph((uint16_t)code) != 0; }

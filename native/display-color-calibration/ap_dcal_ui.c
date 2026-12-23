@@ -6,16 +6,16 @@
  *       * "Start Calibration" / "开始调色" -> closes Main Menu & launches transparent B1 workbench
  *         over the current Playback photo or Live View (ZERO physical buttons occupied).
  *       * "Reset to Stock" / "恢复出厂色彩" -> deletes /setting/dcal.bin & resets LCD to stock.
- *   - Transparent B1 Workbench Geometry (640x480 virtual OSD, >70% photo unobstructed; >90% during Drag-to-Peek):
- *       * Top Bar (y=0..56, black alpha=68, 4 slots):
+ *   - Transparent B1 Workbench Geometry (640x480 virtual OSD, two thirds of the photo unobstructed; >90% during Drag-to-Peek):
+ *       * Top Bar (y=0..56, 4 slots):
  *           < 校色  |  开/关  |  预设 ▼  |  按住对比原色
- *       * Drop-down Preset Drawer (y=56..108, black alpha=119):
+ *       * Drop-down Preset Drawer (y=56..108):
  *           6 presets (自定义 / D65标准 / 苹果风 / 冷白 / 高对比 / 低饱和), tap photo to dismiss.
- *       * Horizontal Physical-Wheel Ruler Bar (y=390..430, black alpha=119, always visible):
+ *       * Horizontal Physical-Wheel Ruler Bar (y=380..420, always visible):
  *           Left [Param +Val] (tap to zero) | Center rolling tick ruler (9px/step, drag=wheel + Drag-to-Peek,
  *           tap L/R=-1/+1) | Right [重置] button.
- *       * Bottom 8-Parameter Dock (y=430..480, black alpha=119, 8 x 80px cells):
- *           色温 / 色调 / 饱和 / 对比 / 伽马 / 红 / 绿 / 蓝 (all -30..+30, non-zero amber dot).
+ *       * Bottom 8-Parameter Dock (y=420..480, 8 x 80px cells, value below the name):
+ *           色温 / 色调 / 饱和 / 对比 / 伽马 / 红 / 绿 / 蓝 (all -30..+30, non-zero values in amber).
  *   - Live View: Sony's exposure values are hidden while the workbench is open (see ui_hold_cp_values).
  *   - Dual Input (Touch + All 4 Hardware Dials + D-Pad / OK / Delete / MENU / PLAY).
  *   - Lock-free atomic rendering via libObj.so PRE_TRAMP (0x0f3d8c) + handshake-safe PUSH_TRAMP (0x242790)
@@ -168,8 +168,8 @@ extern uint32_t ap_dcal_bridge_post_reset(void);
 #define TOP_X_PRESET_END   450
 #define DRAWER_Y0          56
 #define DRAWER_Y1          108
-#define RULER_Y0           390
-#define RULER_Y1           430
+#define RULER_Y0           380
+#define RULER_Y1           420
 #define RULER_VAL_X1       164
 #define RULER_X0           166
 #define RULER_X1           502
@@ -177,7 +177,7 @@ extern uint32_t ap_dcal_bridge_post_reset(void);
 #define RULER_STEP_PX      9
 #define RULER_PEEK_DX      6
 #define RULER_RST_X0       504
-#define DOCK_Y0            430
+#define DOCK_Y0            420
 #define DOCK_Y1            480
 #define DOCK_CELL_W        80
 
@@ -242,7 +242,7 @@ static const int8_t ui_preset_vals[UI_PRESETS][UI_PARAMS] = {
 
 /* 2D char arrays -> ZERO AArch64 pointer relocations! */
 static const char ui_param_lbl_en[UI_PARAMS][5] = {
-    "TEMP", "TINT", "SAT", "CON", "GAM", "R", "G", "B"
+    "Temp", "Tint", "Sat", "Con", "Gam", "R", "G", "B"
 };
 static const char ui_param_lbl_sc[UI_PARAMS][8] = {
     "\xe8\x89\xb2\xe6\xb8\xa9", "\xe8\x89\xb2\xe8\xb0\x83",
@@ -256,7 +256,7 @@ static const char ui_param_lbl_tc[UI_PARAMS][8] = {
 };
 
 static const char ui_preset_lbl_en[UI_PRESETS][8] = {
-    "CUSTOM", "D65", "APPLE", "COOL", "HI-CON", "LO-SAT"
+    "Custom", "D65", "Apple", "Cool", "Hi-Con", "Lo-Sat"
 };
 static const char ui_preset_lbl_sc[UI_PRESETS][12] = {
     "\xe8\x87\xaa\xe5\xae\x9a\xe4\xb9\x89",
@@ -274,70 +274,6 @@ static const char ui_preset_lbl_tc[UI_PRESETS][12] = {
     "\xe9\xab\x98\xe5\xb0\x8d\xe6\xaf\x94",
     "\xe4\xbd\x8e\xe9\xa3\xbd\xe5\x92\x8c"
 };
-
-/* Compact 5x7 uppercase + digit + symbol bitmap font (5 columns, bit0=top..bit6=bottom) */
-static const uint8_t font5x7_az[26][5] = {
-    {0x7E,0x11,0x11,0x11,0x7E}, /* A */
-    {0x7F,0x49,0x49,0x49,0x36}, /* B */
-    {0x3E,0x41,0x41,0x41,0x22}, /* C */
-    {0x7F,0x41,0x41,0x22,0x1C}, /* D */
-    {0x7F,0x49,0x49,0x49,0x41}, /* E */
-    {0x7F,0x09,0x09,0x09,0x01}, /* F */
-    {0x3E,0x41,0x49,0x49,0x7A}, /* G */
-    {0x7F,0x08,0x08,0x08,0x7F}, /* H */
-    {0x00,0x41,0x7F,0x41,0x00}, /* I */
-    {0x20,0x40,0x41,0x3F,0x01}, /* J */
-    {0x7F,0x08,0x14,0x22,0x41}, /* K */
-    {0x7F,0x40,0x40,0x40,0x40}, /* L */
-    {0x7F,0x02,0x0C,0x02,0x7F}, /* M */
-    {0x7F,0x04,0x08,0x10,0x7F}, /* N */
-    {0x3E,0x41,0x41,0x41,0x3E}, /* O */
-    {0x7F,0x09,0x09,0x09,0x06}, /* P */
-    {0x3E,0x41,0x51,0x21,0x5E}, /* Q */
-    {0x7F,0x09,0x19,0x29,0x46}, /* R */
-    {0x46,0x49,0x49,0x49,0x31}, /* S */
-    {0x01,0x01,0x7F,0x01,0x01}, /* T */
-    {0x3F,0x40,0x40,0x40,0x3F}, /* U */
-    {0x1F,0x20,0x40,0x20,0x1F}, /* V */
-    {0x3F,0x40,0x38,0x40,0x3F}, /* W */
-    {0x63,0x14,0x08,0x14,0x63}, /* X */
-    {0x07,0x08,0x70,0x08,0x07}, /* Y */
-    {0x61,0x51,0x49,0x45,0x43}, /* Z */
-};
-static const uint8_t font5x7_09[10][5] = {
-    {0x3E,0x51,0x49,0x45,0x3E}, /* 0 */
-    {0x00,0x42,0x7F,0x40,0x00}, /* 1 */
-    {0x42,0x61,0x51,0x49,0x46}, /* 2 */
-    {0x21,0x41,0x45,0x4B,0x31}, /* 3 */
-    {0x18,0x14,0x12,0x7F,0x10}, /* 4 */
-    {0x27,0x45,0x45,0x45,0x39}, /* 5 */
-    {0x3C,0x4A,0x49,0x49,0x30}, /* 6 */
-    {0x01,0x71,0x09,0x05,0x03}, /* 7 */
-    {0x36,0x49,0x49,0x49,0x36}, /* 8 */
-    {0x06,0x49,0x49,0x29,0x1E}, /* 9 */
-};
-
-static void font_glyph(char ch, uint8_t out[5]) {
-    if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
-    if (ch >= 'A' && ch <= 'Z') {
-        const uint8_t *g = font5x7_az[(unsigned)(ch - 'A')];
-        for (int i = 0; i < 5; i++) out[i] = g[i];
-        return;
-    }
-    if (ch >= '0' && ch <= '9') {
-        const uint8_t *g = font5x7_09[(unsigned)(ch - '0')];
-        for (int i = 0; i < 5; i++) out[i] = g[i];
-        return;
-    }
-    for (int i = 0; i < 5; i++) out[i] = 0u;
-    switch (ch) {
-    case '+': out[0]=0x08; out[1]=0x08; out[2]=0x3E; out[3]=0x08; out[4]=0x08; break;
-    case '-': out[0]=0x08; out[1]=0x08; out[2]=0x08; out[3]=0x08; out[4]=0x08; break;
-    case ':': out[2]=0x36; break;
-    case '<': out[0]=0x08; out[1]=0x14; out[2]=0x22; out[3]=0x41; break;
-    default: break;
-    }
-}
 
 /* ============================================================================
  * Pure Integer Fixed-Point Calibration Math (8 Params, LCD-Only, -mgeneral-regs-only)
@@ -582,12 +518,13 @@ static inline uint16_t pack_rgba4444_grm1(uint8_t r, uint8_t g, uint8_t b, uint8
                       ((uint32_t)a >> 4));
 }
 
+static int32_t fb_x(const fb_ctx_t *fb, int32_t x) { return (fb->w == UI_VW) ? x : (x * fb->w) / UI_VW; }
+static int32_t fb_y(const fb_ctx_t *fb, int32_t y) { return (fb->h == UI_VH) ? y : (y * fb->h) / UI_VH; }
+
 static void fb_fill_rect(const fb_ctx_t *fb, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
                          uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
-    int32_t sx0 = (fb->w == UI_VW) ? x0 : (x0 * fb->w) / UI_VW;
-    int32_t sx1 = (fb->w == UI_VW) ? x1 : (x1 * fb->w) / UI_VW;
-    int32_t sy0 = (fb->h == UI_VH) ? y0 : (y0 * fb->h) / UI_VH;
-    int32_t sy1 = (fb->h == UI_VH) ? y1 : (y1 * fb->h) / UI_VH;
+    int32_t sx0 = fb_x(fb, x0), sx1 = fb_x(fb, x1);
+    int32_t sy0 = fb_y(fb, y0), sy1 = fb_y(fb, y1);
     if (sx0 < 0) sx0 = 0;
     if (sy0 < 0) sy0 = 0;
     if (sx1 > fb->w) sx1 = fb->w;
@@ -611,40 +548,54 @@ static void fb_fill_rect(const fb_ctx_t *fb, int32_t x0, int32_t y0, int32_t x1,
     }
 }
 
-static void fb_stroke_rect(const fb_ctx_t *fb, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
-                           int32_t thick, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
-    fb_fill_rect(fb, x0, y0, x1, y0 + thick, r, g, b, a);
-    fb_fill_rect(fb, x0, y1 - thick, x1, y1, r, g, b, a);
-    fb_fill_rect(fb, x0, y0, x0 + thick, y1, r, g, b, a);
-    fb_fill_rect(fb, x1 - thick, y0, x1, y1, r, g, b, a);
-}
-
-static void fb_draw_focus_ring(const fb_ctx_t *fb, int32_t x0, int32_t y0, int32_t x1, int32_t y1) {
-    /* ZVE10 B1 signature: 1px pure black outer outline + 3px crisp amber focus border */
-    fb_stroke_rect(fb, x0, y0, x1, y1, 1, 0, 0, 0, 255);
-    fb_stroke_rect(fb, x0 + 1, y0 + 1, x1 - 1, y1 - 1, 2, 255, 165, 0, 255);
-}
-
-static void fb_draw_tri_v(const fb_ctx_t *fb, int32_t cx, int32_t cy, int up,
-                          uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
-    for (int row = 0; row < 5; row++) {
-        int half = up ? row : (4 - row);
-        fb_fill_rect(fb, cx - half, cy + row, cx + half + 1, cy + row + 1, r, g, b, a);
+/* Moves a pixel k/3 of the way to a colour (k = 1..3). All four components move alike, so the smooth edge of a
+ * letter keeps the background that was painted before. */
+static void fb_blend8888(uint32_t *px, uint32_t colour, uint32_t k) {
+    if (k == 3u) {
+        *px = colour;
+        return;
     }
+    uint32_t to = k * 85u + (k >> 1), from = 256u - to;
+    uint32_t low  = ((*px & 0x00FF00FFu) * from + (colour & 0x00FF00FFu) * to) >> 8;
+    uint32_t high = ((*px >> 8) & 0x00FF00FFu) * from + ((colour >> 8) & 0x00FF00FFu) * to;
+    *px = (low & 0x00FF00FFu) | (high & 0xFF00FF00u);
 }
 
-static void fb_draw_char(const fb_ctx_t *fb, int32_t x, int32_t y, char ch, int32_t scale,
-                         uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
-    uint8_t cols[5];
-    font_glyph(ch, cols);
-    for (int c = 0; c < 5; c++) {
-        uint8_t bits = cols[c];
-        if (!bits) continue;
-        for (int row = 0; row < 7; row++) {
-            if (bits & (1u << row)) {
-                fb_fill_rect(fb, x + c * scale, y + row * scale,
-                             x + (c + 1) * scale, y + (row + 1) * scale, r, g, b, a);
-            }
+static void fb_blend4444(uint16_t *px, uint32_t colour, uint32_t k) {
+    uint32_t to = k * 5u + (k >> 1), from = 16u - to, old = *px;
+    uint32_t low  = ((old & 0x0F0Fu) * from + (colour & 0x0F0Fu) * to) >> 4;
+    uint32_t high = ((old >> 4) & 0x0F0Fu) * from + ((colour >> 4) & 0x0F0Fu) * to;
+    *px = (uint16_t)((low & 0x0F0Fu) | (high & 0xF0F0u));
+}
+
+static const dcal_glyph_t *dcal_find_glyph(uint16_t code) {
+    uint32_t lo = 0u, hi = DCAL_GLYPHS;
+    while (lo < hi) {
+        uint32_t mid = (lo + hi) >> 1;
+        if (dcal_glyphs[mid].code == code) return &dcal_glyphs[mid];
+        if (dcal_glyphs[mid].code < code) lo = mid + 1u;
+        else hi = mid;
+    }
+    return 0;
+}
+
+/* colour: red << 24 | green << 16 | blue << 8 | alpha */
+static void fb_draw_glyph(const fb_ctx_t *fb, int32_t x, int32_t y, const dcal_glyph_t *g, uint32_t colour) {
+    int32_t x0 = fb_x(fb, x + g->left), x1 = fb_x(fb, x + g->left + g->w);
+    int32_t y0 = fb_y(fb, y + g->top),  y1 = fb_y(fb, y + g->top + g->h);
+    if (x0 < 0 || y0 < 0 || x1 > fb->w || y1 > fb->h || x0 >= x1 || y0 >= y1) return;
+    uint32_t dx = ((uint32_t)g->w << 16) / (uint32_t)(x1 - x0); /* 16.16 steps through the letter; 1.0 at 640x480 */
+    uint32_t dy = ((uint32_t)g->h << 16) / (uint32_t)(y1 - y0);
+    uint32_t c4444 = pack_rgba4444_grm1((uint8_t)(colour >> 24), (uint8_t)(colour >> 16), (uint8_t)(colour >> 8), (uint8_t)colour);
+    for (uint32_t v = dy / 2u; y0 < y1; y0++, v += dy) {
+        uint8_t *row = fb->bits + (size_t)y0 * (size_t)fb->stride;
+        uint32_t line = (v >> 16) * g->w, u = dx / 2u;
+        for (int32_t px = x0; px < x1; px++, u += dx) {
+            uint32_t i = line + (u >> 16);
+            uint32_t k = ((uint32_t)dcal_glyph_bits[g->at + (i >> 2)] >> (2u * (i & 3u))) & 3u;
+            if (!k) continue;
+            if (fb->fmt == 2u) fb_blend8888((uint32_t *)row + px, colour, k);
+            else               fb_blend4444((uint16_t *)row + px, c4444, k);
         }
     }
 }
@@ -658,78 +609,54 @@ static uint32_t ui_cur_lang(void) {
     return LANG_EN;
 }
 
-static const uint16_t *cjk_find_glyph(uint16_t cp) {
-    uint32_t lo = 0u, hi = DCAL_CJK_COUNT;
-    while (lo < hi) {
-        uint32_t mid = lo + ((hi - lo) >> 1);
-        uint16_t cur = dcal_cjk_font[mid].cp;
-        if (cur == cp) return dcal_cjk_font[mid].rows;
-        if (cur < cp) lo = mid + 1u;
-        else hi = mid;
-    }
-    return 0;
-}
-
-static void fb_draw_cjk_cp(const fb_ctx_t *fb, int32_t x, int32_t y, uint16_t cp,
-                           uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
-    const uint16_t *rows = cjk_find_glyph(cp);
-    if (!rows) return;
-    for (int row = 0; row < 16; row++) {
-        uint16_t bits = rows[row];
-        if (!bits) continue;
-        for (int col = 0; col < 16; col++) {
-            if (bits & (uint16_t)(1u << (15 - col))) {
-                fb_fill_rect(fb, x + col, y + row, x + col + 1, y + row + 1, r, g, b, a);
-            }
+/* Next character of a UTF-8 text; 0 at the end */
+static uint16_t utf8_next(const uint8_t **text) {
+    const uint8_t *p = *text;
+    while (*p) {
+        if (*p < 0x80u) {
+            *text = p + 1;
+            return *p;
         }
+        if ((*p & 0xE0u) == 0xC0u && p[1]) {
+            *text = p + 2;
+            return (uint16_t)(((uint32_t)(p[0] & 0x1Fu) << 6) | (uint32_t)(p[1] & 0x3Fu));
+        }
+        if ((*p & 0xF0u) == 0xE0u && p[1] && p[2]) {
+            *text = p + 3;
+            return (uint16_t)(((uint32_t)(p[0] & 0x0Fu) << 12) | ((uint32_t)(p[1] & 0x3Fu) << 6) | (uint32_t)(p[2] & 0x3Fu));
+        }
+        p++;
     }
+    return 0u;
 }
 
 static int32_t fb_measure_utf8(const char *s) {
-    int32_t w = 0;
     const uint8_t *p = (const uint8_t *)s;
-    while (*p) {
-        if (*p < 0x80u) {
-            w += (*p == ' ') ? 8 : 12;
-            p += 1;
-        } else if ((*p & 0xF0u) == 0xE0u && p[1] && p[2]) {
-            w += 17;
-            p += 3;
-        } else {
-            p += 1;
-        }
+    int32_t width = 0;
+    for (uint16_t code; (code = utf8_next(&p)) != 0u; ) {
+        const dcal_glyph_t *g = dcal_find_glyph(code);
+        if (g) width += g->advance;
     }
-    return (w > 1) ? (w - 1) : w;
+    return width;
 }
 
-static void fb_draw_utf8(const fb_ctx_t *fb, int32_t x, int32_t y, const char *s,
-                         uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
-    int32_t cx = x;
+static void fb_draw_utf8(const fb_ctx_t *fb, int32_t x, int32_t y, const char *s, uint32_t colour) {
     const uint8_t *p = (const uint8_t *)s;
-    while (*p) {
-        if (*p < 0x80u) {
-            if (*p == ' ') {
-                cx += 8;
-            } else {
-                fb_draw_char(fb, cx, y + 1, (char)*p, 2, r, g, b, a);
-                cx += 12;
-            }
-            p += 1;
-        } else if ((*p & 0xF0u) == 0xE0u && p[1] && p[2]) {
-            uint16_t cp = (uint16_t)((((uint32_t)(p[0] & 0x0Fu)) << 12) |
-                                     (((uint32_t)(p[1] & 0x3Fu)) << 6) |
-                                     ((uint32_t)(p[2] & 0x3Fu)));
-            fb_draw_cjk_cp(fb, cx, y, cp, r, g, b, a);
-            cx += 17;
-            p += 3;
-        } else {
-            p += 1;
-        }
+    for (uint16_t code; (code = utf8_next(&p)) != 0u; ) {
+        const dcal_glyph_t *g = dcal_find_glyph(code);
+        if (!g) continue;
+        fb_draw_glyph(fb, x, y, g, colour);
+        x += g->advance;
     }
 }
 
+/* +6, -12, and zero with a plus-minus sign like the values in Sony's Creative Look */
 static void fmt_signed(int32_t v, char out[8]) {
     int p = 0;
+    if (v == 0) {
+        out[p++] = '\xc2';
+        out[p++] = '\xb1';
+    }
     if (v > 0) {
         out[p++] = '+';
     } else if (v < 0) {
@@ -759,192 +686,155 @@ static const char *ui_preset_name(uint32_t lang, uint32_t idx) {
     return ui_preset_lbl_en[idx];
 }
 
+#define INK_WHITE          0xF4F4F4FFu
+#define INK_GREY           0xA8A8A8FFu
+#define INK_AMBER          0xFFB428FFu
+#define INK_ON_AMBER       0x1C1200FFu /* text on the amber cursor */
+#define TEXT_H             25          /* height of a Chinese letter in dcal_cjk_font.h */
+#define SYM_BACK           0x2039u
+#define SYM_OPEN           0x25BEu
+#define SYM_CLOSE          0x25B4u
+#define SYM_SWITCH_ON      0x25C9u
+#define SYM_SWITCH_OFF     0x25CEu
+#define SYM_GAP            8
+
+static void ui_draw_band(const fb_ctx_t *fb, int32_t y0, int32_t y1) {
+    fb_fill_rect(fb, 0, y0, UI_VW, y1, 0, 0, 0, 160);
+}
+
+static void ui_draw_divider(const fb_ctx_t *fb, int32_t x, int32_t y0, int32_t y1) {
+    fb_fill_rect(fb, x, y0, x + 1, y1, 84, 84, 84, 178);
+}
+
+/* The cursor is a filled amber field, as in Sony's menus. Returns the colour for the text on it. */
+static uint32_t ui_draw_field(const fb_ctx_t *fb, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int cursor, int active) {
+    if (cursor) {
+        fb_fill_rect(fb, x0, y0, x1, y1, 255, 165, 0, 255);
+        return INK_ON_AMBER;
+    }
+    if (!active) return INK_WHITE;
+    fb_fill_rect(fb, x0, y1 - 4, x1, y1, 255, 165, 0, 255);
+    return INK_AMBER;
+}
+
+/* A text, with a symbol before or after it, in the middle between x0 and x1 */
+static void ui_draw_label(const fb_ctx_t *fb, int32_t x0, int32_t x1, int32_t y, const char *text,
+                          uint16_t symbol, int symbol_last, uint32_t colour) {
+    const dcal_glyph_t *g = symbol ? dcal_find_glyph(symbol) : 0;
+    int32_t extra = g ? g->w + SYM_GAP : 0;
+    int32_t width = fb_measure_utf8(text);
+    int32_t x = x0 + ((x1 - x0) - width - extra) / 2;
+    if (g) fb_draw_glyph(fb, symbol_last ? x + width + SYM_GAP : x, y + (TEXT_H - g->h) / 2, g, colour);
+    fb_draw_utf8(fb, symbol_last ? x : x + extra, y, text, colour);
+}
+
+static void ui_draw_top_bar(const fb_ctx_t *fb, uint32_t lang) {
+    static const int16_t edge[TOP_SLOTS + 1u] = { 0, TOP_X_BACK_END, TOP_X_TOGGLE_END, TOP_X_PRESET_END, UI_VW };
+    const int32_t y = TOP_Y0 + (TOP_Y1 - TOP_Y0 - TEXT_H) / 2;
+    ui_draw_band(fb, TOP_Y0, TOP_Y1);
+    for (uint32_t i = 0u; i < TOP_SLOTS; i++) {
+        int32_t x0 = edge[i] + (i ? 1 : 0), x1 = edge[i + 1u];
+        int cursor = (g_ui.focus_zone == FOCUS_TOP && g_ui.top_sel == i);
+        if (i) ui_draw_divider(fb, edge[i], TOP_Y0 + 14, TOP_Y1 - 14);
+        if (i == TOP_BACK) {
+            uint32_t c = ui_draw_field(fb, x0, TOP_Y0, x1, TOP_Y1, cursor, 0);
+            ui_draw_label(fb, x0, x1, y, (lang == LANG_EN) ? "Cal" : "\xe6\xa0\xa1\xe8\x89\xb2", SYM_BACK, 0, c); /* 校色 */
+        } else if (i == TOP_TOGGLE) {
+            uint32_t on = (g_ui.bypass == 0u) ? 1u : 0u;
+            uint32_t c = ui_draw_field(fb, x0, TOP_Y0, x1, TOP_Y1, cursor, 0);
+            const char *text = (lang == LANG_SC) ? (on ? "\xe5\xbc\x80" : "\xe5\x85\xb3")  /* 开 关 */
+                             : (lang == LANG_TC) ? (on ? "\xe9\x96\x8b" : "\xe9\x97\x9c")  /* 開 關 */
+                                                 : (on ? "On" : "Off");
+            ui_draw_label(fb, x0, x1, y, text, on ? SYM_SWITCH_ON : SYM_SWITCH_OFF, 0, (on || cursor) ? c : INK_GREY);
+        } else if (i == TOP_PRESET) {
+            uint32_t c = ui_draw_field(fb, x0, TOP_Y0, x1, TOP_Y1, cursor, g_ui.drawer_open != 0u);
+            const char *text = (g_ui.preset_idx != UI_PRESET_CUSTOM) ? ui_preset_name(lang, g_ui.preset_idx)
+                             : (lang == LANG_SC) ? "\xe9\xa2\x84\xe8\xae\xbe"   /* 预设 */
+                             : (lang == LANG_TC) ? "\xe9\xa0\x90\xe8\xa8\xad"   /* 預設 */
+                                                 : "Preset";
+            ui_draw_label(fb, x0, x1, y, text, g_ui.drawer_open ? SYM_CLOSE : SYM_OPEN, 1, c);
+        } else {
+            uint32_t c = ui_draw_field(fb, x0, TOP_Y0, x1, TOP_Y1, cursor, g_ui.hold_bypass != 0u);
+            const char *text = g_ui.hold_bypass
+                ? ((lang == LANG_SC) ? "\xe5\xaf\xb9\xe6\xaf\x94\xe5\x8e\x9f\xe8\x89\xb2\xe4\xb8\xad"               /* 对比原色中 */
+                 : (lang == LANG_TC) ? "\xe5\xb0\x8d\xe6\xaf\x94\xe5\x8e\x9f\xe8\x89\xb2\xe4\xb8\xad"               /* 對比原色中 */
+                                     : "Raw preview")
+                : ((lang == LANG_SC) ? "\xe6\x8c\x89\xe4\xbd\x8f\xe5\xaf\xb9\xe6\xaf\x94\xe5\x8e\x9f\xe8\x89\xb2"   /* 按住对比原色 */
+                 : (lang == LANG_TC) ? "\xe6\x8c\x89\xe4\xbd\x8f\xe5\xb0\x8d\xe6\xaf\x94\xe5\x8e\x9f\xe8\x89\xb2"   /* 按住對比原色 */
+                                     : "Hold raw");
+            ui_draw_label(fb, x0, x1, y, text, 0u, 0, c);
+        }
+    }
+}
+
+static void ui_draw_drawer(const fb_ctx_t *fb, uint32_t lang) {
+    ui_draw_band(fb, DRAWER_Y0, DRAWER_Y1);
+    for (uint32_t i = 0u; i < UI_PRESETS; i++) {
+        int32_t x0 = (int32_t)((i * (uint32_t)UI_VW) / UI_PRESETS);
+        int32_t x1 = (int32_t)(((i + 1u) * (uint32_t)UI_VW) / UI_PRESETS);
+        if (i) ui_draw_divider(fb, x0++, DRAWER_Y0 + 12, DRAWER_Y1 - 12);
+        uint32_t c = ui_draw_field(fb, x0, DRAWER_Y0, x1, DRAWER_Y1,
+                                   g_ui.focus_zone == FOCUS_DRAWER && g_ui.drawer_sel == i, g_ui.preset_idx == i);
+        ui_draw_label(fb, x0, x1, DRAWER_Y0 + (DRAWER_Y1 - DRAWER_Y0 - TEXT_H) / 2, ui_preset_name(lang, i), 0u, 0, c);
+    }
+}
+
+/* Rolling wheel: 9 px per step, amber tick at 0, fixed white pointer in the middle */
+static void ui_draw_ruler(const fb_ctx_t *fb, uint32_t lang, int32_t psel) {
+    const int32_t value = g_ui.val[psel], y = RULER_Y0 + (RULER_Y1 - RULER_Y0 - TEXT_H) / 2;
+    char number[8];
+    ui_draw_band(fb, RULER_Y0, RULER_Y1);
+    ui_draw_divider(fb, RULER_VAL_X1, RULER_Y0 + 8, RULER_Y1 - 8);
+    ui_draw_divider(fb, RULER_RST_X0 - 2, RULER_Y0 + 8, RULER_Y1 - 8);
+
+    fmt_signed(value, number);
+    fb_draw_utf8(fb, 14, y, ui_param_name(lang, psel), INK_WHITE);
+    fb_draw_utf8(fb, RULER_VAL_X1 - 14 - fb_measure_utf8(number), y, number, value ? INK_AMBER : INK_GREY);
+
+    for (int32_t off = -18; off <= 18; off++) {
+        int32_t tv = value + off;
+        int32_t tx = RULER_CX + off * RULER_STEP_PX;
+        if (tv < UI_PARAM_MIN || tv > UI_PARAM_MAX || tx < RULER_X0 + 8 || tx > RULER_X1 - 8) continue;
+        if (tv == 0)
+            fb_fill_rect(fb, tx - 1, RULER_Y0 + 8, tx + 1, RULER_Y1 - 8, 255, 165, 0, 255);
+        else if ((tv % 5) == 0)
+            fb_fill_rect(fb, tx - 1, RULER_Y0 + 12, tx + 1, RULER_Y1 - 12, 228, 228, 228, 255);
+        else
+            fb_fill_rect(fb, tx, RULER_Y0 + 15, tx + 1, RULER_Y1 - 15, 150, 150, 150, 255);
+    }
+    fb_fill_rect(fb, RULER_CX - 1, RULER_Y0 + 4, RULER_CX + 2, RULER_Y1 - 4, 255, 255, 255, 255);
+
+    uint32_t c = ui_draw_field(fb, RULER_RST_X0 - 1, RULER_Y0, UI_VW, RULER_Y1, g_ui.focus_zone == FOCUS_DOCK && g_ui.dock_on_reset, 0);
+    ui_draw_label(fb, RULER_RST_X0, UI_VW, y, (lang == LANG_SC) ? "\xe9\x87\x8d\xe7\xbd\xae"   /* 重置 */
+                                            : (lang == LANG_TC) ? "\xe9\x87\x8d\xe8\xa8\xad"   /* 重設 */
+                                                                : "Reset", 0u, 0, c);
+}
+
+/* Eight cells with the value below the name, like the row of settings in Sony's Creative Look */
+static void ui_draw_dock(const fb_ctx_t *fb, uint32_t lang, int32_t psel) {
+    ui_draw_band(fb, DOCK_Y0, DOCK_Y1);
+    for (int32_t i = 0; i < UI_PARAMS; i++) {
+        int32_t x0 = i * DOCK_CELL_W, x1 = x0 + DOCK_CELL_W;
+        int cursor = (i == psel && g_ui.focus_zone == FOCUS_DOCK && !g_ui.dock_on_reset);
+        char number[8];
+        if (i) ui_draw_divider(fb, x0++, DOCK_Y0 + 12, DOCK_Y1 - 12);
+        uint32_t c = ui_draw_field(fb, x0, DOCK_Y0, x1, DOCK_Y1, cursor, i == psel);
+        fmt_signed(g_ui.val[i], number);
+        ui_draw_label(fb, x0, x1, DOCK_Y0 + 3, ui_param_name(lang, i), 0u, 0, c);
+        ui_draw_label(fb, x0, x1, DOCK_Y0 + 32, number, 0u, 0, cursor ? c : g_ui.val[i] ? INK_AMBER : INK_GREY);
+    }
+}
+
 static void ui_draw_overlay_on_fb(const fb_ctx_t *fb) {
     uint32_t lang = g_ui.lang;
     int32_t  psel = clamp_i32(g_ui.param_sel, 0, UI_PARAMS - 1);
-    uint32_t cal_on = (g_ui.bypass == 0u) ? 1u : 0u;
-
-    /* ====================================================================
-     * 1. Top Bar (y=0..56, black alpha=68) — hidden during Drag-to-Peek
-     *    4 Slots: < 校色 | 开/关 | 预设 ▼ | 按住对比原色
-     * ==================================================================== */
-    if (!g_ui.peeking) {
-        fb_fill_rect(fb, 0, TOP_Y0, UI_VW, TOP_Y1, 0, 0, 0, 68);
-        fb_fill_rect(fb, 0, TOP_Y1 - 1, UI_VW, TOP_Y1, 112, 112, 112, 128);
-        /* Vertical dividers between the 4 top-bar slots */
-        fb_fill_rect(fb, TOP_X_BACK_END,   14, TOP_X_BACK_END + 1,   42, 112, 112, 112, 136);
-        fb_fill_rect(fb, TOP_X_TOGGLE_END, 14, TOP_X_TOGGLE_END + 1, 42, 112, 112, 112, 136);
-        fb_fill_rect(fb, TOP_X_PRESET_END, 14, TOP_X_PRESET_END + 1, 42, 112, 112, 112, 136);
-
-        /* Slot 0: < 校色 / < CAL */
-        const char *back_txt = (lang == LANG_EN) ? "< CAL" : "< \xe6\xa0\xa1\xe8\x89\xb2";
-        int32_t bw = fb_measure_utf8(back_txt);
-        fb_draw_utf8(fb, (TOP_X_BACK_END - bw) / 2, 20, back_txt, 255, 255, 255, 255);
-        if (g_ui.focus_zone == FOCUS_TOP && g_ui.top_sel == TOP_BACK)
-            fb_draw_focus_ring(fb, 2, 2, TOP_X_BACK_END - 2, TOP_Y1 - 2);
-
-        /* Slot 1: 开 / 关 (green status dot + bright text when ON, muted gray when OFF) */
-        const char *tog_txt;
-        if (lang == LANG_SC)      tog_txt = cal_on ? "\xe5\xbc\x80" : "\xe5\x85\xb3";
-        else if (lang == LANG_TC) tog_txt = cal_on ? "\xe9\x96\x8b" : "\xe9\x97\x9c";
-        else                      tog_txt = cal_on ? "ON" : "OFF";
-        int32_t tw = fb_measure_utf8(tog_txt);
-        int32_t tx = TOP_X_BACK_END + ((TOP_X_TOGGLE_END - TOP_X_BACK_END) - (tw + 14)) / 2;
-        if (cal_on) {
-            fb_fill_rect(fb, tx, 24, tx + 8, 32, 64, 218, 124, 255);
-            fb_draw_utf8(fb, tx + 14, 20, tog_txt, 92, 236, 148, 255);
-        } else {
-            fb_fill_rect(fb, tx, 24, tx + 8, 32, 128, 134, 144, 255);
-            fb_draw_utf8(fb, tx + 14, 20, tog_txt, 176, 182, 194, 255);
-        }
-        if (g_ui.focus_zone == FOCUS_TOP && g_ui.top_sel == TOP_TOGGLE)
-            fb_draw_focus_ring(fb, TOP_X_BACK_END + 2, 2, TOP_X_TOGGLE_END - 2, TOP_Y1 - 2);
-
-        /* Slot 2: 预设 ▼ (or active preset name + ▼/▲) */
-        const char *pre_txt;
-        if (g_ui.preset_idx == UI_PRESET_CUSTOM) {
-            pre_txt = (lang == LANG_SC) ? "\xe9\xa2\x84\xe8\xae\xbe"
-                    : (lang == LANG_TC) ? "\xe9\xa0\x90\xe8\xa8\xad"
-                                        : "PRESET";
-        } else {
-            pre_txt = ui_preset_name(lang, g_ui.preset_idx);
-        }
+    if (!g_ui.peeking) { /* only the ruler stays while it is dragged */
+        ui_draw_top_bar(fb, lang);
         if (g_ui.drawer_open)
-            fb_fill_rect(fb, TOP_X_TOGGLE_END + 1, TOP_Y0, TOP_X_PRESET_END, TOP_Y1 - 1, 96, 62, 0, 149);
-        int32_t pw = fb_measure_utf8(pre_txt);
-        int32_t px = TOP_X_TOGGLE_END + ((TOP_X_PRESET_END - TOP_X_TOGGLE_END) - (pw + 16)) / 2;
-        uint8_t pr = (g_ui.preset_idx != UI_PRESET_CUSTOM || g_ui.drawer_open) ? 255 : 236;
-        uint8_t pg = (g_ui.preset_idx != UI_PRESET_CUSTOM || g_ui.drawer_open) ? 186 : 240;
-        uint8_t pb = (g_ui.preset_idx != UI_PRESET_CUSTOM || g_ui.drawer_open) ? 64  : 248;
-        fb_draw_utf8(fb, px, 20, pre_txt, pr, pg, pb, 255);
-        fb_draw_tri_v(fb, px + pw + 10, 25, g_ui.drawer_open ? 1 : 0, pr, pg, pb, 255);
-        if (g_ui.focus_zone == FOCUS_TOP && g_ui.top_sel == TOP_PRESET)
-            fb_draw_focus_ring(fb, TOP_X_TOGGLE_END + 2, 2, TOP_X_PRESET_END - 2, TOP_Y1 - 2);
-
-        /* Slot 3: 按住对比原色 / 对比原色中 */
-        const char *cmp_txt;
-        if (g_ui.hold_bypass) {
-            fb_fill_rect(fb, TOP_X_PRESET_END + 1, TOP_Y0, UI_VW, TOP_Y1 - 1, 152, 98, 0, 186);
-            cmp_txt = (lang == LANG_SC) ? "\xe5\xaf\xb9\xe6\xaf\x94\xe5\x8e\x9f\xe8\x89\xb2\xe4\xb8\xad"
-                    : (lang == LANG_TC) ? "\xe5\xb0\x8d\xe6\xaf\x94\xe5\x8e\x9f\xe8\x89\xb2\xe4\xb8\xad"
-                                        : "RAW PREVIEW";
-        } else {
-            cmp_txt = (lang == LANG_SC) ? "\xe6\x8c\x89\xe4\xbd\x8f\xe5\xaf\xb9\xe6\xaf\x94\xe5\x8e\x9f\xe8\x89\xb2"
-                    : (lang == LANG_TC) ? "\xe6\x8c\x89\xe4\xbd\x8f\xe5\xb0\x8d\xe6\xaf\x94\xe5\x8e\x9f\xe8\x89\xb2"
-                                        : "HOLD RAW";
-        }
-        int32_t cw = fb_measure_utf8(cmp_txt);
-        int32_t cx = TOP_X_PRESET_END + ((UI_VW - TOP_X_PRESET_END) - cw) / 2;
-        fb_draw_utf8(fb, cx, 20, cmp_txt,
-                     255, g_ui.hold_bypass ? 244 : 232, g_ui.hold_bypass ? 210 : 240, 255);
-        if (g_ui.focus_zone == FOCUS_TOP && g_ui.top_sel == TOP_COMPARE)
-            fb_draw_focus_ring(fb, TOP_X_PRESET_END + 2, 2, UI_VW - 2, TOP_Y1 - 2);
-
-        /* ================================================================
-         * 2. Drop-down Preset Drawer (y=56..108, black alpha=119)
-         * ================================================================ */
-        if (g_ui.drawer_open) {
-            fb_fill_rect(fb, 0, DRAWER_Y0, UI_VW, DRAWER_Y1, 0, 0, 0, 119);
-            fb_fill_rect(fb, 0, DRAWER_Y1 - 1, UI_VW, DRAWER_Y1, 112, 112, 112, 155);
-            for (uint32_t i = 0u; i < UI_PRESETS; i++) {
-                int32_t x0 = (int32_t)((i * (uint32_t)UI_VW) / UI_PRESETS);
-                int32_t x1 = (int32_t)(((i + 1u) * (uint32_t)UI_VW) / UI_PRESETS);
-                if (i > 0u)
-                    fb_fill_rect(fb, x0, DRAWER_Y0 + 10, x0 + 1, DRAWER_Y1 - 10, 112, 112, 112, 145);
-                int is_act = (i == g_ui.preset_idx);
-                if (is_act) {
-                    fb_fill_rect(fb, x0 + 1, DRAWER_Y0, x1, DRAWER_Y1 - 2, 96, 62, 0, 149);
-                    fb_fill_rect(fb, x0 + 1, DRAWER_Y1 - 3, x1, DRAWER_Y1 - 1, 255, 165, 0, 255);
-                }
-                const char *pl = ui_preset_name(lang, i);
-                int32_t plw = fb_measure_utf8(pl);
-                fb_draw_utf8(fb, x0 + ((x1 - x0) - plw) / 2, DRAWER_Y0 + 18, pl,
-                             is_act ? 255 : 224, is_act ? 196 : 228, is_act ? 88 : 236, 255);
-                if (g_ui.focus_zone == FOCUS_DRAWER && g_ui.drawer_sel == i)
-                    fb_draw_focus_ring(fb, x0 + 2, DRAWER_Y0 + 2, x1 - 2, DRAWER_Y1 - 2);
-            }
-        }
+            ui_draw_drawer(fb, lang);
+        ui_draw_dock(fb, lang, psel);
     }
-
-    /* ====================================================================
-     * 3. Horizontal Physical-Wheel Ruler Bar (y=390..430, ALWAYS visible)
-     * ==================================================================== */
-    fb_fill_rect(fb, 0, RULER_Y0, UI_VW, RULER_Y1, 0, 0, 0, 119);
-    fb_fill_rect(fb, 0, RULER_Y0, UI_VW, RULER_Y0 + 1, 112, 112, 112, 155);
-    fb_fill_rect(fb, 0, RULER_Y1 - 1, UI_VW, RULER_Y1, 112, 112, 112, 155);
-    fb_fill_rect(fb, RULER_VAL_X1, RULER_Y0 + 6, RULER_VAL_X1 + 1, RULER_Y1 - 6, 112, 112, 112, 155);
-    fb_fill_rect(fb, RULER_RST_X0 - 2, RULER_Y0 + 6, RULER_RST_X0 - 1, RULER_Y1 - 6, 112, 112, 112, 155);
-
-    /* Left: Active parameter name + signed amber value (tap = zero active param) */
-    const char *aname = ui_param_name(lang, psel);
-    fb_draw_utf8(fb, 14, RULER_Y0 + 12, aname, 240, 244, 250, 255);
-    char vbuf[8];
-    fmt_signed(g_ui.val[psel], vbuf);
-    int32_t vw = fb_measure_utf8(vbuf);
-    uint8_t vr = (g_ui.val[psel] != 0) ? 255 : 196;
-    uint8_t vg = (g_ui.val[psel] != 0) ? 176 : 202;
-    uint8_t vb = (g_ui.val[psel] != 0) ? 32  : 214;
-    fb_draw_utf8(fb, RULER_VAL_X1 - 12 - vw, RULER_Y0 + 12, vbuf, vr, vg, vb, 255);
-
-    /* Center: Rolling physical-wheel tick ruler (9px/step, amber 0-tick + dot, fixed white center pointer) */
-    int32_t cur_v = g_ui.val[psel];
-    for (int32_t off = -18; off <= 18; off++) {
-        int32_t tv = cur_v + off;
-        if (tv < UI_PARAM_MIN || tv > UI_PARAM_MAX) continue;
-        int32_t tx = RULER_CX + off * RULER_STEP_PX;
-        if (tx < RULER_X0 + 8 || tx > RULER_X1 - 8) continue;
-
-        if (tv == 0) {
-            fb_fill_rect(fb, tx - 1, RULER_Y0 + 9, tx + 1, RULER_Y0 + 31, 255, 165, 0, 255);
-            fb_fill_rect(fb, tx - 2, RULER_Y1 - 6, tx + 2, RULER_Y1 - 2, 255, 165, 0, 255);
-        } else if ((tv % 5) == 0) {
-            fb_fill_rect(fb, tx - 1, RULER_Y0 + 12, tx + 1, RULER_Y0 + 28, 228, 228, 228, 228);
-        } else {
-            fb_fill_rect(fb, tx, RULER_Y0 + 15, tx + 1, RULER_Y0 + 25, 133, 133, 133, 182);
-        }
-    }
-    /* Fixed crisp white center pointer */
-    fb_fill_rect(fb, RULER_CX - 1, RULER_Y0 + 4, RULER_CX + 2, RULER_Y1 - 4, 255, 255, 255, 255);
-
-    /* Right: [重置] button */
-    const char *rst_txt = (lang == LANG_SC) ? "\xe9\x87\x8d\xe7\xbd\xae"
-                        : (lang == LANG_TC) ? "\xe9\x87\x8d\xe8\xa8\xad"
-                                            : "RESET";
-    int32_t rw = fb_measure_utf8(rst_txt);
-    int32_t rx = RULER_RST_X0 + ((UI_VW - RULER_RST_X0) - rw) / 2;
-    fb_draw_utf8(fb, rx, RULER_Y0 + 12, rst_txt, 224, 228, 236, 255);
-    if (g_ui.focus_zone == FOCUS_DOCK && g_ui.dock_on_reset)
-        fb_draw_focus_ring(fb, RULER_RST_X0 + 2, RULER_Y0 + 2, UI_VW - 2, RULER_Y1 - 2);
-
-    /* ====================================================================
-     * 4. Bottom 8-Parameter Dock (y=430..480, black alpha=119) — hidden during Drag-to-Peek
-     * ==================================================================== */
-    if (!g_ui.peeking) {
-        fb_fill_rect(fb, 0, DOCK_Y0, UI_VW, DOCK_Y1, 0, 0, 0, 119);
-        for (int i = 0; i < UI_PARAMS; i++) {
-            int32_t x0 = i * DOCK_CELL_W;
-            int32_t x1 = x0 + DOCK_CELL_W;
-            if (i > 0)
-                fb_fill_rect(fb, x0, DOCK_Y0 + 10, x0 + 1, DOCK_Y1 - 10, 112, 112, 112, 136);
-
-            int is_active = (i == psel);
-            if (is_active) {
-                fb_fill_rect(fb, x0 + 1, DOCK_Y0, x1, DOCK_Y1 - 2, 96, 62, 0, 149);
-                fb_fill_rect(fb, x0 + 1, DOCK_Y1 - 3, x1, DOCK_Y1, 255, 165, 0, 255);
-            }
-            /* Non-zero amber indicator dot in top-right corner */
-            if (g_ui.val[i] != 0)
-                fb_fill_rect(fb, x1 - 10, DOCK_Y0 + 6, x1 - 6, DOCK_Y0 + 10, 255, 165, 0, 255);
-
-            const char *pl = ui_param_name(lang, i);
-            int32_t lw = fb_measure_utf8(pl);
-            fb_draw_utf8(fb, x0 + (DOCK_CELL_W - lw) / 2, DOCK_Y0 + 17, pl,
-                         is_active ? 255 : 212, is_active ? 248 : 218, is_active ? 232 : 228, 255);
-
-            if (g_ui.focus_zone == FOCUS_DOCK && !g_ui.dock_on_reset && is_active)
-                fb_draw_focus_ring(fb, x0 + 2, DOCK_Y0 + 2, x1 - 2, DOCK_Y1 - 2);
-        }
-    }
+    ui_draw_ruler(fb, lang, psel);
 }
 
 static void fb_flush_cache_rows(uint8_t *bits, int32_t stride, int32_t y0, int32_t y1) {
@@ -1628,7 +1518,7 @@ static void ui_handle_touch_press(int32_t x, int32_t y) {
         return;
     }
 
-    /* 3. Photo Canvas Backdrop (y = 56..390): dismiss drawer if open, else press-hold raw compare */
+    /* 3. Photo Canvas Backdrop (y = 56..380): dismiss drawer if open, else press-hold raw compare */
     if (y < RULER_Y0) {
         if (g_ui.drawer_open) {
             g_ui.drawer_open = 0u;
@@ -1645,7 +1535,7 @@ static void ui_handle_touch_press(int32_t x, int32_t y) {
         return;
     }
 
-    /* 4. Ruler Bar (y = 390..430) */
+    /* 4. Ruler Bar (y = 380..420) */
     if (y < DOCK_Y0) {
         uint32_t had_drawer = g_ui.drawer_open;
         g_ui.drawer_open = 0u;
@@ -1679,7 +1569,7 @@ static void ui_handle_touch_press(int32_t x, int32_t y) {
         return;
     }
 
-    /* 5. Bottom 8-Parameter Dock (y = 430..480) */
+    /* 5. Bottom 8-Parameter Dock (y = 420..480) */
     g_ui.drawer_open = 0u;
     g_ui.focus_zone = FOCUS_DOCK;
     g_ui.dock_on_reset = 0u;
