@@ -450,18 +450,17 @@ def _compare_plain(a_path, b_path, ranges, prog=None):
         diff &= valid
         if not diff.any():
             continue
-        idx = np.argwhere(diff)
-        base = frame * config.FRAME_PAYLOAD
-        for f_i, col in idx:
-            off = base + int(f_i) * config.FRAME_PAYLOAD + int(col)      # diff 已去掉 4B 帧头
-            if any(lo <= off < lo + ln for lo, ln in ranges):
-                inside += 1
-            else:
-                outside += 1
-                if first_outside is None:
-                    first_outside = off
-        f0 = frame + int(idx[0][0])
-        f1 = frame + int(idx[-1][0])
+        offsets = np.flatnonzero(diff) + frame * config.FRAME_PAYLOAD      # diff 已去掉 4B 帧头
+        expected = np.zeros(offsets.size, dtype=bool)
+        for lo, ln in ranges:
+            expected |= (offsets >= lo) & (offsets < lo + ln)
+        unexpected = offsets[~expected]
+        inside += offsets.size - unexpected.size
+        outside += unexpected.size
+        if first_outside is None and unexpected.size:
+            first_outside = int(unexpected[0])
+        f0 = int(offsets[0]) // config.FRAME_PAYLOAD
+        f1 = int(offsets[-1]) // config.FRAME_PAYLOAD
         first_frame = f0 if first_frame is None else min(first_frame, f0)
         last_frame = f1 if last_frame is None else max(last_frame, f1)
         if prog:
