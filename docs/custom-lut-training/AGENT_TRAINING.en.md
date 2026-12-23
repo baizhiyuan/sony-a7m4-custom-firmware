@@ -18,6 +18,8 @@ Use the supplied model assets, a valid native seed and same-source targets. Exis
 
 Users can apply colour LUTs from different sources or global recipes to the supplied Sony ARW chart in a grading application. Export a 11648×8736 RGB16 sRGB TIFF with its original orientation and layout. Score the seed using `render-chart --target-tiff`, then fit using `fit-chart --target-tiff`. Record the actual recipe in `--target-notes` and check LUT input space, base development, exposure and tile placement. Commands and export settings appear in the [training entry](../../training/README.en.md).
 
+If the user only has a `.cube` file, use `fit-chart --target-cube`; it needs no editor and no seed JSON, but `--raw` has to name an ARW from the user's own A7M4. First find out whether the LUT was made for finished pictures or for S-Log3/S-Gamut3.Cine footage, and add `--cube-input slog3` for the latter. Other log formats are not supported.
+
 Perform colour-space conversion in the editor. Use `--assume-srgb` for an untagged image only after confirming its export space. Convert images carrying another ICC profile before export. A single chart can start fitting, followed by real-photo and gradient evaluation using the same recipe. Grain, local masks, soft focus and semantic selection depend on additional spatial/scene information. Describe the result within its global-colour scope.
 
 Ordinary photos work without a professional chart. Include skin/skin shadows, blue and white materials, plants, dark materials and smooth gradients. Group same-RAW exports, bursts and related crops together. Split scene groups into training, development and final test before sampling; random pixel splitting is not unseen-scene validation.
@@ -43,6 +45,8 @@ Geometric registration establishes correspondence only: no exposure/WB/histogram
 The chart uses five interior pixels per32px tile in fixed order and the specified Sony ARW, never design RGB substituted for sensor input. Its99,372 colours and grey/hue tracks remain one synthetic RAW.
 
 ### 3. Freeze the camera model and fit the grid
+
+Without a seed close to the target, omit `--native`: `native_fit.fit` starts from Sony's Standard (read from the `--raw` photo; the chart RAW holds the parameters of the A7R5) and fits the matrix, colour gains, Gamma and grid together, 800 steps by default. It takes gradients from a differentiable copy of the native colour stage, checks that copy against the formal renderer in every run, and leaves the scoring to the formal renderer. The rest of this section is about changing only the grid of an existing seed.
 
 Optimise1215 signed7 grid integers, `3×5×9×9`, range−64…63, while retaining native seed parameters. A relative±16 trust region is a starting budget, not a format limit. Keep photo/live grids consistent using the existing strategy without conflating native layouts.
 

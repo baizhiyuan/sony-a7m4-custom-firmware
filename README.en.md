@@ -219,7 +219,7 @@ Use `maintain --already-fastboot` if already connected in Fastboot. Backup and w
 
 ## 3. LUT training methods
 
-Fit colour LUTs from different sources or global grading recipes into A7M4 custom looks. Open the supplied Sony chart ARW in a grading application, apply the desired look, export a 16-bit sRGB TIFF with the original chart layout, and give it to an AI Agent to fit with the M4 model and produce camera-importable JSON. Iterations run on the computer. Fitting errors and final photographs establish the degree of reproduction.
+Fit colour LUTs from different sources or global grading recipes into A7M4 custom looks. Open the supplied Sony chart ARW in a grading application, apply the desired look, export a 16-bit sRGB TIFF with the original chart layout, and give it to an AI Agent to fit with the M4 model and produce camera-importable JSON. A plain `.cube` LUT can be [converted directly](training/README.en.md#convert-a-cube-lut-directly), without an editor or a starting look. Iterations run on the computer. Fitting errors and final photographs establish the degree of reproduction.
 
 **[Training source and assets](training/README.en.md)** · [Agent execution guide](docs/custom-lut-training/AGENT_TRAINING.en.md) · [M4 model](training/MODEL.en.md) · [Dense chart and targets](training/DATASETS.en.md)
 
