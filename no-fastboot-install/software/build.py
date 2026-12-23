@@ -155,7 +155,7 @@ def copy_assets(assets, output, dependencies):
                 actual = {}
                 for name, original in selected.items():
                     target = output / name
-                    if not target.resolve().is_relative_to(output): raise ValueError('Invalid asset path')
+                    if not target.resolve().is_relative_to(output.resolve()): raise ValueError('Invalid asset path')
                     target.parent.mkdir(parents=True, exist_ok=True)
                     with archive.open(original) as stream, target.open('xb') as destination:
                         shutil.copyfileobj(stream, destination)
