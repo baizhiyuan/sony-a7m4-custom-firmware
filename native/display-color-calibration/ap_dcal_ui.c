@@ -16,6 +16,7 @@
  *           tap L/R=-1/+1) | Right [重置] button.
  *       * Bottom 8-Parameter Dock (y=430..480, black alpha=119, 8 x 80px cells):
  *           色温 / 色调 / 饱和 / 对比 / 伽马 / 红 / 绿 / 蓝 (all -30..+30, non-zero amber dot).
+ *   - Live View: Sony's exposure values are hidden while the workbench is open (see ui_hold_cp_values).
  *   - Dual Input (Touch + All 4 Hardware Dials + D-Pad / OK / Delete / MENU / PLAY).
  *   - Lock-free atomic rendering via libObj.so PRE_TRAMP (0x0f3d8c) + handshake-safe PUSH_TRAMP (0x242790)
  *     with 1-shot skip_next_pre_present and zero-ghosting transparent band clearing.
@@ -46,6 +47,8 @@ extern int32_t  dcal_ui_reg_draw_comp_plt(int32_t (*cb)(void *, void *), uint64_
 extern volatile uint32_t dcal_ui_draw_state_var; /* appFw.so + 0x05a5d7f8: 0=immediate draw, 3=idle */
 extern uint32_t dcal_ui_dispatch_event_orig(void *screen_mgr, void *ev, uint32_t w2, uint32_t w3);
 extern void     dcal_ui_post_touch_orig(void *screen_mgr, void *arg1);
+extern void    *dcal_ui_cp_values_orig(void);                          /* appFw.so 0x0183acac */
+extern void     dcal_ui_cp_values_hide_orig(void *values, uint32_t mode); /* appFw.so 0x0183b064 */
 
 #define DCAL_PRE_PRESENT_MAGIC UINT64_C(0x4443414C50524531) /* "DCALPRE1" */
 #define DCAL_FAST_PUSH_MAGIC   UINT64_C(0x4443414C50555348) /* "DCALPUSH" */
@@ -188,6 +191,8 @@ typedef struct {
     uint32_t in_synthetic_dispatch;   /* Re-entrancy guard for synthetic 376-byte key dispatch */
     uint32_t menu_reset_just_clicked; /* Prevents follow-up commit(0xca3) from opening after Reset */
     uint32_t open_mode;               /* *native_mode() at workbench open */
+    uint32_t cp_values_held;          /* 1 while this screen keeps Sony's exposure values hidden */
+    uint32_t cp_values_mode;          /* Mode Sony had asked for, given back on closing */
     uint32_t swallow_key_off;         /* Swallow matching MENU_OFF / PLAY_OFF after closing */
     uint32_t focus_zone;              /* FOCUS_DOCK / FOCUS_TOP / FOCUS_DRAWER */
     int32_t  param_sel;               /* Active calibration parameter 0..7 */
@@ -1085,6 +1090,42 @@ static void ui_trigger_osd_repaint(void) {
     dcal_ui_draw_state_var = 0u;
 }
 
+/* Shutter speed, aperture and ISO are drawn by the camera processor on a layer above this one, so the dock
+ * cannot cover them. Sony's own screens hide them with mode 1 as soon as they reach below line 434, and the
+ * screen manager goes back to mode 0 whenever it rearranges the screens. Playback has no such values. */
+#define CP_VALUES_MODE     0x50u
+#define CP_VALUES_VISIBLE  0u
+#define CP_VALUES_HIDDEN   1u
+
+static uint32_t ui_cp_values_mode(const void *values) {
+    return *(const volatile uint32_t *)((const uint8_t *)values + CP_VALUES_MODE);
+}
+
+static void ui_hold_cp_values(void) {
+    if (g_ui.open_mode == 4u) return;
+    void *values = dcal_ui_cp_values_orig();
+    if (!values) return;
+    uint32_t mode = ui_cp_values_mode(values);
+    if (mode != CP_VALUES_HIDDEN) {
+        g_ui.cp_values_mode = mode;
+        dcal_ui_cp_values_hide_orig(values, CP_VALUES_HIDDEN);
+    } else if (!g_ui.cp_values_held) {
+        g_ui.cp_values_mode = CP_VALUES_VISIBLE;
+    }
+    g_ui.cp_values_held = 1u;
+}
+
+static int screen_mgr_has_menu_open(void *screen_mgr);
+
+static void ui_release_cp_values(void) {
+    if (!g_ui.cp_values_held) return;
+    g_ui.cp_values_held = 0u;
+    void *values = dcal_ui_cp_values_orig();
+    /* Sony's next screen, or a menu that is open now, may have just set the mode it needs. */
+    if (ui_cp_values_mode(values) == CP_VALUES_HIDDEN && !screen_mgr_has_menu_open(g_ui.screen_mgr))
+        dcal_ui_cp_values_hide_orig(values, g_ui.cp_values_mode);
+}
+
 static void ui_open_overlay(void) {
     ap_dcal_stage0_enable();
     if (!g_ui.pre_present_registered) {
@@ -1126,6 +1167,7 @@ static void ui_close_overlay(void) {
     /* Auto-save modifications cleanly to /setting/dcal.bin on exit */
     if (g_ui.unsaved)
         ui_save_now();
+    ui_release_cp_values();
     g_ui.open = 0u;
     __asm__ volatile ("dmb ish" ::: "memory");
     g_ui.pending_open = 0u;
@@ -1251,6 +1293,7 @@ int32_t port_dcal_ui_draw_fb(void *gfxeng) {
     if (!g_ui.open && g_ui.pending_open != 0u) {
         if (!g_ui.screen_mgr || !screen_mgr_has_menu_open(g_ui.screen_mgr)) {
             ui_open_overlay();
+            ui_hold_cp_values();
             if (gfxeng) {
                 ((volatile uint8_t *)gfxeng)[0x310] = 0u;
                 ((volatile uint8_t *)gfxeng)[0x32a] = 0u;
@@ -1280,6 +1323,8 @@ int32_t port_dcal_ui_draw_fb(void *gfxeng) {
                 ((volatile uint8_t *)gfxeng)[0x310] = 0u;
                 ((volatile uint8_t *)gfxeng)[0x32a] = 0u;
             }
+        } else {
+            ui_hold_cp_values();
         }
     }
     return dcal_ui_draw_fb_plt(gfxeng);
