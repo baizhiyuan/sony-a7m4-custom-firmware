@@ -1,6 +1,6 @@
 """Temporary: the real window of a built package, opened with the package's own Python. No camera.
 photo.py <package> <scene> <file>: prints which parts are hidden, creates the file, and closes when the file is gone."""
-import ctypes, os, queue, sys, tempfile, time
+import ctypes, os, queue, sys, tempfile, threading, time
 from ctypes import wintypes
 from types import SimpleNamespace
 root, scene, ready = sys.argv[1:4]
@@ -34,9 +34,22 @@ elif scene == "p1":  # USB lost after the request to write p1
     if unknown is None:
         put(("finished", dict(action="patch_p1", phase="FAILED", summary="[Errno 19] No such device (it may have been disconnected)")))
     else:
+        import p1_reminder
+        p1_reminder.write(p1_reminder.path(simple_app.bridge.ROOT))  # the background process does it before the request
         error = unknown()
         put(("finished", dict(action="patch_p1", phase="FAILED", summary=str(error), diagnostic=error.diagnostic)))
-put(("idle", None))
+elif scene == "wait":  # the user enters service mode again 13 seconds after the request
+    import p1_reminder
+    file = p1_reminder.path(simple_app.bridge.ROOT)
+    p1_reminder.write(file)
+    os.utime(file, (time.time() - 13,) * 2)
+    jobs.start = lambda *_, **__: None
+    app.enter_service()
+    jobs.busy = True
+    threading.Thread(target=p1_reminder.wait, daemon=True, args=(
+        file, lambda text: put(("line", text)), lambda done, total, label: put(("progress", (done / total, label))))).start()
+if scene != "wait":
+    put(("idle", None))
 simple_app.messagebox.askokcancel = lambda *_, **__: True  # closing asks first while the result is unknown
 
 
@@ -88,9 +101,11 @@ def wait(until):
     if os.path.exists(ready) and time.time() < until:
         top.after(200, wait, until)
     else:
+        jobs.busy = False
         app.close()
 
 
+top.update()  # otherwise Windows forgets the new position
 top.attributes("-topmost", True)
 top.lift()
 top.after(2500, report)

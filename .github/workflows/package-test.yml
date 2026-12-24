@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: main, ref: b68f5e839234b1bfb53d63eb5e622ea369b24330 }
-          - { name: win, ref: 13af741a805ba13e64dd13005c9d0dbd37be8979 }
+          - { name: win, ref: bd2fc9b051da850c20783b06d95add403ca3c2fb }
+          - { name: p1, ref: e3f80680a5668a090b3bc581a0ea2fa1ba44aabd }
     name: package-${{ matrix.name }}
     runs-on: windows-latest
     timeout-minutes: 40
@@ -82,7 +82,7 @@ jobs:
           (New-Object -ComObject Shell.Application).MinimizeAll()
           foreach ($size in '1280x720','1366x768','1440x900','1600x900','1920x1080') {
             Size $size; if (-not $set) { continue }
-            foreach ($scene in 'start','log','p1','moved','lower') { Scene "$scene-$size" $scene }
+            foreach ($scene in @('start','log','p1','moved','lower') + $(if ('${{ matrix.name }}' -eq 'p1') { 'wait' })) { Scene "$scene-$size" $scene }
           }
           Size '1920x1080'
           foreach ($step in 1, 2, 3) {  # 125, 150 and 175 %
