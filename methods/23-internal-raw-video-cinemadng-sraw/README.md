@@ -80,6 +80,7 @@ X:/SONY_RAW/
 
 > **使用与介质建议**：
 > - 开启 `RAW视频` 后，冲突的常规文件格式、动态影像设置、S&Q、代理与 APS-C 菜单项会自动置灰互锁；关闭 `RAW视频` 后 100% 恢复原厂菜单与录制行为。
+> - 录制 RAW 时，相机的 `省电开始时间`（默认 1 分钟）暂停计时，停止录制后从头计时，与原厂录像相同；长时间录制不会因此进入睡眠。
 > - **2.3K 24/25/30p DNG** 或 **2.3K–3.5K RDC6 SRAW**：CFexpress Type A 或外置 10 Gbps USB-C SSD（[方法 19](../19-usb-ssd-recording/README.md)）均有充足裕度；
 > - **3.5K OG 50p DNG** 或 **4.6K / 5.8K / 7K RDC6 SRAW**：强烈推荐使用 **CFexpress Type A** 或 **exFAT 格式化 10 Gbps USB-C SSD**（搭配 UASP 32 流 `uas.ko`、Route B 零拷贝 AIO 与 `UPIN 0x80200` 异步 DNG 写环）。
 

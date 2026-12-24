@@ -77,6 +77,8 @@ extern const volatile uint32_t *native_audio_signals_get(void);                 
 extern const volatile uint32_t *native_audio_signals_vol_get(void);                 /* 0x028fafac */
 extern int  native_feature_is_supported(uint32_t feat_id);                          /* 0x02ee59b8 */
 extern void native_sysnd_play_beep(const void *req12, uint32_t *res_out);           /* 0x0359b41c */
+extern void native_power_save_timer_stop(const uint32_t *who, uint32_t *err);       /* 0x035ae1cc */
+extern void native_power_save_timer_start(const uint32_t *who, uint32_t *err);      /* 0x035ae14c */
 extern void stock_movie_rec_time_resume(void *x0, void *x1, void *x2, const void *x3); /* event_bridge.S -> 0x0241ccb0 */
 
 /* Camera RTC (0x03797330 — MUST call STRICTLY OUTSIDE native_model_enter/leave!) & EXIF getters */
@@ -6812,8 +6814,19 @@ static void cdng_stop_worker_bounded(int disarm_cp, uint32_t wait_ms) {
     cdng_reap_exited_thread();
 }
 
+/* Sony's recorder pauses "Power Save Start Time" (1 minute by default) while it records. RAW recording does not use that
+ * recorder, so without this pause the camera goes to sleep during a take. The timer runs again when nobody pauses it any
+ * more: Sony's own functions all call themselves 0, RAW recording calls itself 1. */
+static void cdng_power_save_timer(int run) {
+    static const uint32_t who = 1u;
+    uint32_t err = 0u;
+    if (run) native_power_save_timer_start(&who, &err);
+    else     native_power_save_timer_stop(&who, &err);
+}
+
 static void *cdng_rec_worker_thread(void *arg) {
     (void)arg;
+    cdng_power_save_timer(0);
     cdng_pin_cpu0_2();
     uint32_t final_state  = CDNG_REC_IDLE;
     int32_t  final_err    = 0;
@@ -7407,6 +7420,8 @@ cleanup:
     cdng_dma_release();
     /* 8. UNCONDITIONALLY restore PCIe link_speed (Gen3 -> saved Gen1) */
     cdng_pcie_restore_speed();
+    /* 9. UNCONDITIONALLY let the power-save timer run again (it starts from zero) */
+    cdng_power_save_timer(1);
 
     if (final_state == CDNG_REC_ERROR) {
         __atomic_store_n(&cdng_last_errno, final_err, __ATOMIC_RELEASE);

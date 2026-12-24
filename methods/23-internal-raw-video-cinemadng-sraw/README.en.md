@@ -80,6 +80,7 @@ X:/SONY_RAW/
 
 > **Usage & storage recommendations**:
 > - Enabling `RAW Video` automatically interlocks conflicting File Format, Movie Settings, S&Q, Proxy, and APS-C menus, restoring all stock menus immediately when turned Off.
+> - While RAW is being recorded, the camera's `Power Save Start Time` (1 minute by default) is paused; it starts over when the recording stops, as in Sony's own movie recording. A long take is not cut off by this timer.
 > - **2.3K 24/25/30p DNG** or **2.3K–3.5K RDC6 SRAW**: Fast CFexpress Type A or a 10 Gbps USB-C SSD ([Method 19](../19-usb-ssd-recording/README.en.md)) provides generous margin.
 > - **3.5K OG 50p DNG** or **4.6K / 5.8K / 7K RDC6 SRAW**: **CFexpress Type A** or an **exFAT 10 Gbps USB-C SSD** (with UASP 32-stream `uas.ko` + Route B zero-copy AIO / `UPIN 0x80200` async DNG) is strongly recommended.
 
