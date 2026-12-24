@@ -13,7 +13,7 @@ jobs:
       matrix:
         include:
           - { name: main, ref: d6d8d1c4f067d039a69ec7a38395cd999bfba93d }
-          - { name: win, ref: 0df3ed8635483b6158176a7d9059ed28d0a2bae2 }
+          - { name: win, ref: a4a745f15c54e08e9c4d640a3d5ec1ec082936d0 }
     name: package-${{ matrix.name }}
     runs-on: windows-latest
     timeout-minutes: 40
@@ -80,7 +80,7 @@ jobs:
             Start-Sleep 3; $m = [U]::Mode(-1); if ("$($m.w)x$($m.h)" -ne $size) { "NOT SET: $size, still $($m.w)x$($m.h)"; $script:set = $false } else { $script:set = $true }
           }
           (New-Object -ComObject Shell.Application).MinimizeAll()
-          foreach ($size in '1280x720','1366x768','1600x900','1920x1080','2560x1440') {
+          foreach ($size in '1280x720','1366x768','1440x900','1600x900','1920x1080') {
             Size $size; if (-not $set) { continue }
             foreach ($scene in 'start','log','p1') { Scene "$scene-$size" $scene }
           }
@@ -98,8 +98,14 @@ jobs:
           }
           Size '1920x1080'
           $exe = Get-Item "$build\M4*.exe"
-          Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName
-          Start-Sleep 15; Photo 'launcher-1920x1080'
+          foreach ($try in 'first', 'second') {  # the first start copies and checks the whole package
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName
+            do { Start-Sleep -Milliseconds 500; $shown = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and ($_.ProcessName -match '^(pythonw|M4)') } } until ($shown -or $clock.Elapsed.TotalSeconds -gt 150)
+            "launcher, $try start: $($shown.ProcessName) '$($shown.MainWindowTitle)' after $([int]$clock.Elapsed.TotalSeconds) s"
+            Start-Sleep 3; Photo "launcher-$try"
+            Get-Process pythonw, 'M4*' -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+          }
           Get-Process pythonw, 'M4*' -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Package checks
         continue-on-error: true
