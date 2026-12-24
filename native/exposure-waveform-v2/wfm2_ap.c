@@ -7,7 +7,7 @@
  *     histogram notify packet tail (+0x10a..+0x409) via triple-buffered lock-free snapshot.
  *   - Supports all 10 A7M4 aspect ratios (native 3:2/4:3/16:9/1:1 + 6 custom ratios 4..9:
  *     17:6, 65:24, 5:4, 7:6, 7:3, 47:20) and OpenGate 3:2 Movie framing.
- *   - Synchronizes UI screen orientation (Landscape / Portrait CW90 / CCW90, accounting for
+ *   - Synchronizes UI screen orientation (Landscape / Portrait CW90 / CCW90, each accounting for
  *     flip-screen mirror mapping == 4) to CP queue 0x90030001 via 12 B "WFMO" IPC packet.
  *   - Playback Y/R/G/B histograms (geom_idx 5..8) bypass directly to stock setup/update.
  *   - Menu strings for MID 0x0443 (波形图显示) and MID 0x0446 (直方图水平线) are provided
@@ -213,7 +213,7 @@ struct wfm2_ap_widget_cache {
     uint8_t draw_state;   /* 0 = dirty, 1 = empty graticule drawn, 2 = waveform drawn */
     uint8_t aspect_id;    /* Last rendered aspect_id (0..9) */
     uint8_t centered;     /* 1 when geom_idx <= 1 and orig_x < 240, else 0 */
-    uint8_t drawn_orient; /* Last rendered WFM2_ORIENT_* (0..2) */
+    uint8_t drawn_orient; /* Last rendered WFM2_ORIENT_* (0..3) */
     uint8_t pad;
 };
 
@@ -223,7 +223,7 @@ struct wfm2_ap_shared {
     struct wfm2_wire_frame slots[3];
     uint32_t next_evict;
     uint32_t palette_ready;
-    uint8_t last_sent_orient_plus1; /* 0 = unsent, 1..3 = sent orient + 1 */
+    uint8_t last_sent_orient_plus1; /* 0 = unsent, 1..4 = sent orient + 1 */
     uint8_t orient_mismatch_cnt;
     uint8_t orient_pad[2];
     struct stella_ccolor palette[WFM2_COLOR_COUNT];
@@ -288,10 +288,10 @@ static inline uint32_t wfm2_wire_valid(const struct wfm2_wire_frame *wf) {
 
 static inline uint8_t wfm2_current_screen_orient(void) {
     uint32_t dir = __atomic_load_n(&wfm2_native_direction_val, __ATOMIC_RELAXED);
-    if (dir == 0u || dir > 2u) {
-        return (uint8_t)WFM2_ORIENT_LANDSCAPE;
-    }
     uint32_t map = __atomic_load_n(&wfm2_native_mapping_val, __ATOMIC_RELAXED);
+    if (dir == 0u || dir > 2u) {
+        return (map == 4u) ? (uint8_t)WFM2_ORIENT_LANDSCAPE_MIRROR : (uint8_t)WFM2_ORIENT_LANDSCAPE;
+    }
     return ((dir == 1u) != (map == 4u))
         ? (uint8_t)WFM2_ORIENT_PORTRAIT_CW90
         : (uint8_t)WFM2_ORIENT_PORTRAIT_CCW90;

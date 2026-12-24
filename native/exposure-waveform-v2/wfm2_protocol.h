@@ -44,7 +44,8 @@
 #define WFM2_ORIENT_LANDSCAPE      0u /* Horizontal UI: screen L->R = sensor x0 -> x1-1 */
 #define WFM2_ORIENT_PORTRAIT_CW90  1u /* Vertical UI ((dir==1)!=(map==4)): screen L->R = sensor y1-1 -> y0 */
 #define WFM2_ORIENT_PORTRAIT_CCW90 2u /* Vertical UI ((dir==2)!=(map==4)): screen L->R = sensor y0 -> y1-1 */
-#define WFM2_ORIENT_COUNT          3u
+#define WFM2_ORIENT_LANDSCAPE_MIRROR 3u /* Horizontal UI (map==4): screen L->R = sensor x1-1 -> x0 */
+#define WFM2_ORIENT_COUNT          4u
 
 /* AP -> CP 12-byte one-way orientation sync packet on CP_QUEUE (0x90030001, src 0x80020002) */
 #define WFM2_IPC_AP_SRC            0x80020002u
@@ -68,7 +69,7 @@ struct __attribute__((packed)) wfm2_wire_frame {
     uint8_t  peak_ire;                              /* 0x00c: frame peak IRE (0..100) */
     uint8_t  floor_ire;                             /* 0x00d: frame floor IRE (0..100) */
     uint8_t  aspect_id;                             /* 0x00e: WFM2_ASPECT_* (0..9) */
-    uint8_t  orient;                                /* 0x00f: WFM2_ORIENT_* (0..2) */
+    uint8_t  orient;                                /* 0x00f: WFM2_ORIENT_* (0..3) */
     uint8_t  clip_mask[WFM2_MASK_BYTES];            /* 0x010..0x015: bit c = col c clip alert */
     uint8_t  crush_mask[WFM2_MASK_BYTES];           /* 0x016..0x01b: bit c = col c crush alert */
     uint8_t  col_stream[WFM2_COLS][WFM2_COL_BYTES]; /* 0x01c..0x2eb: 48 x 15B LSB-first Stars-and-Bars */

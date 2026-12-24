@@ -371,7 +371,8 @@ void wfm2_cp_on_opd_publish(const uint8_t *ctrl) {
     if (orient >= WFM2_ORIENT_COUNT) {
         orient = WFM2_ORIENT_LANDSCAPE;
     }
-    uint32_t is_portrait = (orient != WFM2_ORIENT_LANDSCAPE) ? 1u : 0u;
+    uint32_t is_portrait = (orient == WFM2_ORIENT_PORTRAIT_CW90
+        || orient == WFM2_ORIENT_PORTRAIT_CCW90) ? 1u : 0u;
     uint32_t active_rows = is_portrait ? eff_w : eff_h;
     if (active_rows > WFM2_MAX_ROWS) {
         active_rows = WFM2_MAX_ROWS;
@@ -393,9 +394,10 @@ void wfm2_cp_on_opd_publish(const uint8_t *ctrl) {
         uint32_t c_crush = 0u;
 
         if (is_portrait == 0u) {
-            /* Landscape: screen L->R = sensor x0 -> x1-1, aggregate vertically along sensor y. */
+            /* Landscape: screen L->R = sensor x0 -> x1-1 (mirror: x1-1 -> x0), aggregate vertically along sensor y. */
+            uint32_t sc = (orient == WFM2_ORIENT_LANDSCAPE_MIRROR) ? (WFM2_COLS - 1u - c) : c;
             uint32_t pos_q5 = (eff_w > 1u)
-                ? (uint32_t)(((uint64_t)(c * (eff_w - 1u) * 32u + 23u) * 0x0572620bu) >> 32)
+                ? (uint32_t)(((uint64_t)(sc * (eff_w - 1u) * 32u + 23u) * 0x0572620bu) >> 32)
                 : 0u;
             uint32_t idx0 = pos_q5 >> 5;
             uint32_t w1 = pos_q5 & 31u;
@@ -439,28 +441,40 @@ void wfm2_cp_on_opd_publish(const uint8_t *ctrl) {
             uint32_t sy_b = (w1 != 0u && idx0 + 1u < eff_h) ? (sy_a + 1u) : sy_a;
             const uint16_t *row_a = smap + sy_a * x_size + x0;
             const uint16_t *row_b = smap + sy_b * x_size + x0;
+            const uint16_t *row_dom = (w0 >= w1) ? row_a : row_b;
+            /* Peak, floor, clip and crush look at every zone of the line ... */
+            uint32_t raw_max = 0u;
+            uint32_t raw_min = 0xffffu;
+            uint32_t dom_max = 0u;
+            for (uint32_t rx = 0u; rx < eff_w; ++rx) {
+                uint32_t raw = (w0 * row_a[rx] + w1 * row_b[rx] + 16u) >> 5;
+                if (raw > raw_max) {
+                    raw_max = raw;
+                }
+                if (raw < raw_min) {
+                    raw_min = raw;
+                }
+                if (row_dom[rx] > dom_max) {
+                    dom_max = row_dom[rx];
+                }
+            }
+            uint32_t ire_max = smap_to_ire(raw_max, scale);
+            uint32_t ire_min = smap_to_ire(raw_min, scale);
+            if (ire_max > peak_ire) {
+                peak_ire = (uint8_t)ire_max;
+            }
+            if (ire_min < floor_ire) {
+                floor_ire = (uint8_t)ire_min;
+            }
+            c_clip = (ire_max >= 100u || dom_max >= OPD_CLIP_RAW) ? 1u : 0u;
+            c_crush = (ire_min <= 2u) ? 1u : 0u;
+            /* ... while at most WFM2_MAX_ROWS of them become dots. */
             for (uint32_t r = 0u; r < active_rows; ++r) {
                 uint32_t rx = (eff_w <= WFM2_MAX_ROWS)
                     ? r
                     : (uint32_t)(((uint64_t)(r * (eff_w - 1u) + 14u) * 0x08d3dcb1u) >> 32);
-                uint32_t ra = row_a[rx];
-                uint32_t rb = row_b[rx];
-                uint32_t raw = (w0 * ra + w1 * rb + 16u) >> 5;
-                uint32_t raw_dom = (w0 >= w1) ? ra : rb;
-                uint32_t ire = smap_to_ire(raw, scale);
-                if (ire > peak_ire) {
-                    peak_ire = (uint8_t)ire;
-                }
-                if (ire < floor_ire) {
-                    floor_ire = (uint8_t)ire;
-                }
-                if (ire >= 100u || raw_dom >= OPD_CLIP_RAW) {
-                    c_clip = 1u;
-                }
-                if (ire <= 2u) {
-                    c_crush = 1u;
-                }
-                cnt[ire_to_bin89(ire)]++;
+                uint32_t raw = (w0 * row_a[rx] + w1 * row_b[rx] + 16u) >> 5;
+                cnt[ire_to_bin89(smap_to_ire(raw, scale))]++;
             }
         }
 
