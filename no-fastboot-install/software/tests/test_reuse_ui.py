@@ -64,14 +64,26 @@ def main():
         app.driver_blocked = False
     finally:
         app.close()
+
+    # The package brings its own Tk, which does not report every size in the same way as other versions.
+    small = tk.Tk()
+    small.withdraw()
+    simple_app.free_area = lambda window: (0, 0, 1366, 720)
+    app = simple_app.App(small, jobs=jobs, flow_reader=lambda: state, patch_reader=lambda: dict(phase='NO_RUN'))
+    try:
+        small.update_idletasks()
+        assert small.winfo_reqheight() <= 720 - simple_app.TITLE_BAR
+    finally:
+        app.close()
     result = dict(
-        passed=True, cases=5, device_operations=0, driver_tasks_dispatched=0,
+        passed=True, cases=6, device_operations=0, driver_tasks_dispatched=0,
         tests=[
             'two_core_tabs_flash_and_usb_backup',
             'enter_service_and_recover_usb_always_independent',
             'flash_and_backup_unlock_when_service_mode_active',
             'busy_disables_all_actions',
             'driver_error_blocks_actions_safely',
+            'small_screen_shows_everything',
         ],
     )
     out = root / 'state/source_tests/reuse_ui.json'

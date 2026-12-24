@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import ctypes
 import os
 import queue
 import time
@@ -22,6 +23,7 @@ from product_version import VERSION
 BG, WHITE, INK, MUTED, GREEN, SOFT_GREEN, WARN, BLUE_BG = (
     '#f3f5f1', '#ffffff', '#203b2d', '#627367', '#28654f', '#e7ede3', '#9b5b17', '#e5f0eb'
 )
+TITLE_BAR = 32  # pixels
 PROJECT_URL = 'https://github.com/Erlla/sony-a7m4-custom-firmware'
 NEW = {'CONNECTION_STOPPED', 'NO_FLOW', 'COMPLETE', 'CANCELLED_BEFORE_DEVICE', 'READ_REJECTED_COMPLETE', 'ABANDONED_BEFORE_MENU'}
 
@@ -81,6 +83,17 @@ def presentation(state):
     )
 
 
+def free_area(window):
+    """Left, top, right and bottom of the screen that shows the window, without the taskbar."""
+    user32 = ctypes.WinDLL('user32')
+    user32.MonitorFromWindow.restype = ctypes.c_void_p
+    nearest = user32.MonitorFromWindow(ctypes.c_void_p(window.winfo_id()), 2)
+    info = (ctypes.c_long * 10)(40)  # MONITORINFO: size, screen, free area, flags
+    if not user32.GetMonitorInfoW(ctypes.c_void_p(nearest), info):
+        return 0, 0, window.winfo_screenwidth(), window.winfo_screenheight()
+    return tuple(info[5:9])
+
+
 def format_bytes(size: int) -> str:
     if size >= 1024 ** 3:
         return f'{size / (1024 ** 3):.2f} GiB'
@@ -108,6 +121,7 @@ class App:
         self.step1_done = False
         self.step2_done = False
         self.log_open = False
+        self.log_room = 0
         self._poll_id = None
         self.local_backups = {'root': '', 'p1': [], 'dat4': [], 'other': []}
         self.partitions_data = []
@@ -115,7 +129,12 @@ class App:
 
         root.title(f'M4 相机工具 {VERSION}')
         root.configure(bg=BG)
-        root.geometry('880x740')
+        # Everything fits into 800 pixels. The log needs more; on a screen without room for it, the gaps are halved.
+        # Windows does not avoid the taskbar when it places a window, so choose the position as well.
+        left, top, right, bottom = free_area(root)
+        available = bottom - top - TITLE_BAR
+        height = min(800, available)
+        root.geometry(f'880x{height}+{left + (right - left - 880) // 2}+{top + (available - height) // 4}')
         root.minsize(760, 620)
         root.protocol('WM_DELETE_WINDOW', self.close)
 
@@ -175,7 +194,9 @@ class App:
         self._build_backup_tab(self.tab_backup)
 
         # ---- Bottom Progress, Result & Collapsible Log ----
-        status_card = tk.Frame(outer, bg=WHITE, padx=16, pady=10, highlightbackground='#d4ddd0', highlightthickness=1)
+        lower = tk.Frame(outer, bg=BG)
+        lower.pack(side='bottom', fill='x', before=self.notebook)  # without enough room, only the page is cut off
+        status_card = tk.Frame(lower, bg=WHITE, padx=16, pady=10, highlightbackground='#d4ddd0', highlightthickness=1)
         status_card.pack(fill='x', pady=(10, 0))
 
         self.result = tk.StringVar(value='就绪：请先将相机设为 USB 大容量存储模式并点击「进入服务模式」。')
@@ -194,7 +215,7 @@ class App:
             bg=WHITE, fg=MUTED, width=28, anchor='e',
         ).pack(side='left', padx=(10, 0))
 
-        footer = tk.Frame(outer, bg=BG)
+        footer = tk.Frame(lower, bg=BG)
         footer.pack(fill='x', pady=(8, 0))
         self.log_button = tk.Button(
             footer, text='查看日志', command=self.toggle_log, bg=BG, fg=INK,
@@ -210,7 +231,7 @@ class App:
             font=('Microsoft YaHei UI', 8), bg=BG, fg=MUTED,
         ).pack(side='right')
 
-        self.log_frame = tk.Frame(outer, bg=WHITE, padx=10, pady=8, highlightbackground='#d4ddd0', highlightthickness=1)
+        self.log_frame = tk.Frame(lower, bg=WHITE, padx=10, pady=8, highlightbackground='#d4ddd0', highlightthickness=1)
         self.log = tk.Text(
             self.log_frame, height=8, wrap='word', state='disabled',
             bg='#f8faf7', fg=INK, relief='flat', font=('Consolas', 9),
@@ -226,9 +247,21 @@ class App:
             self.part_refresh_btn, self.part_backup_key_btn, self.part_backup_sel_btn,
         ]
 
+        if available < 960:
+            self._halve_gaps(root)
         self._load_local_backups_sync()
         self.refresh()
         self.poll()
+
+    def _halve_gaps(self, parent):
+        for part in parent.winfo_children():
+            if isinstance(part, tk.Frame):
+                part.configure(pady=part.getint(part.cget('pady')) // 2)  # Tk 8.6.12 returns an object, not a number
+            if part.winfo_manager() == 'pack':
+                gap = part.pack_info()['pady']
+                above, below = gap if isinstance(gap, tuple) else (gap, gap)
+                part.pack_configure(pady=(above // 2, below // 2))
+            self._halve_gaps(part)
 
     # ---------------- Tab 1: 刷写 (Step 1: 修改版本号 + Step 2: 免签) ----------------
     def _build_flash_tab(self, tab):
@@ -652,13 +685,23 @@ class App:
         self._poll_id = self.root.after(150, self.poll)
 
     def toggle_log(self):
+        self.root.update_idletasks()  # the window may not have the size yet that was set a moment ago
         self.log_open = not self.log_open
+        height = self.root.winfo_height()
+        resizable = self.root.state() == 'normal'  # neither maximised nor minimised
         if self.log_open:
             self.log_frame.pack(fill='both', expand=False, pady=(8, 0))
             self.log_button.configure(text='隐藏日志')
+            # Make room for the log. If the screen is too small for that, the log covers the lower part of the page.
+            free = free_area(self.root)[3] - self.root.winfo_rooty() - height
+            self.log_room = max(0, min(self.log_frame.winfo_reqheight() + 8, free)) if resizable else 0
+            height += self.log_room
         else:
             self.log_frame.pack_forget()
             self.log_button.configure(text='查看日志')
+            height -= self.log_room
+        if resizable:
+            self.root.geometry(f'{self.root.winfo_width()}x{height}')
 
     def open_records(self):
         target = Path(self.last_folder) if self.last_folder and Path(self.last_folder).exists() else data_root(bridge.ROOT)
