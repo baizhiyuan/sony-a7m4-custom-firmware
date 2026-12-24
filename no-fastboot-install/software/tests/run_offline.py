@@ -106,6 +106,9 @@ def run_process(command, timeout):
     environment = dict(os.environ)
     for name in ('PYTHONPATH', 'PYTHONHOME', 'M4_TOOL_SESSION', 'M4_TOOL_DATA_ROOT'):
         environment.pop(name, None)
+    # Some checks compare complete paths, but Windows may give this folder as C:/Users/RUNNER~1/...
+    temporary = str(Path(tempfile.gettempdir()).resolve())
+    environment.update(TMPDIR=temporary, TEMP=temporary, TMP=temporary)
     started = time.monotonic()
     # A file avoids unbounded in-memory capture when a failing test is noisy.
     with tempfile.TemporaryFile() as output:

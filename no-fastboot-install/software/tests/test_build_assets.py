@@ -63,6 +63,38 @@ class BuildAssetsTests(unittest.TestCase):
         builder.copy_assets(archive, self.output, self.dependencies)
         self.assert_expected_output()
 
+    def link_folder(self, link, target):
+        """Another name for a folder; a junction needs no administrator rights on Windows."""
+        if os.name == 'nt':
+            import _winapi
+            _winapi.CreateJunction(str(target), str(link))
+            self.addCleanup(os.rmdir, link)
+        else:
+            link.symlink_to(target, target_is_directory=True)
+            self.addCleanup(link.unlink)
+
+    def assets_zip(self):
+        archive = self.root / 'assets.zip'
+        with zipfile.ZipFile(archive, 'w') as stream:
+            for name, content in self.files.items():
+                stream.writestr('portable/' + name, content)
+        return archive
+
+    def test_zip_output_may_be_reached_through_another_name(self):
+        # Windows often gives the temporary folder as an 8.3 name such as RUNNER~1.
+        other_name = self.root / 'other-name'
+        self.link_folder(other_name, self.output)
+        builder.copy_assets(self.assets_zip(), other_name, self.dependencies)
+        self.assert_expected_output()
+
+    def test_zip_never_writes_through_a_link_inside_the_output(self):
+        outside = self.root / 'outside'
+        outside.mkdir()
+        self.link_folder(self.output / 'vendor', outside)
+        with self.assertRaisesRegex(ValueError, 'Invalid asset path'):
+            builder.copy_assets(self.assets_zip(), self.output, self.dependencies)
+        self.assertEqual(list(outside.iterdir()), [])
+
     def test_directory_does_not_copy_unlocked_app_state_or_firmware(self):
         for name in ('app/untrusted.txt', 'state/history.txt', 'BODYDATA.DAT'):
             path = self.assets / name

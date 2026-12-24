@@ -342,6 +342,15 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result['exit_code'], 0)
         self.assertEqual(result['output'].strip(), 'absent')
 
+    def test_process_gets_the_complete_temporary_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory)/'x').mkdir()
+            other_name = os.path.join(directory, 'x', '..')  # like C:/Users/RUNNER~1/... on Windows
+            with patch.object(tempfile, 'tempdir', other_name):
+                result = runner.run_process([sys.executable, '-I', '-B', '-X', 'utf8', '-c',
+                    'import os, tempfile; print(tempfile.gettempdir(), os.environ["TEMP"], os.environ["TMP"], sep="\\n")'], 30)
+            self.assertEqual(result['output'].splitlines(), [str(Path(directory).resolve())]*3)
+
     def test_interrupt_also_cleans_up_the_owned_process_tree(self):
         child = MagicMock()
         child.wait.side_effect = KeyboardInterrupt
