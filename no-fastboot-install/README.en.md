@@ -74,7 +74,7 @@ Uses the community-maintained **[Sumu559/sony-a7m4-tool-mac](https://github.com/
 
 **We recommend DeepSeek V4.1 Flash or a model with comparable or stronger reasoning, coding and tool-use capabilities. The Agent also needs internet access, local file access and command execution.** [DeepSeek V4.1 Flash](https://api-docs.deepseek.com/news/news261017/)
 
-Copy the prompt from the [main README](../README.en.md#4-ai-agent-mode-windows-guided-automation--104) into a local AI Agent to download the tool package, guide you step by step through the 1.04 single-session flow (`dat4 -> 6.00` + `p1` 4-site bypass), or run standalone USB recovery. See **[Agent entry (Chinese)](agent/README.md)** · [Standalone USB recovery (Chinese)](agent/USB_RECOVERY.zh-CN.md) · [Agent source](software/README.en.md).
+Copy the prompt from the [main README](../README.en.md#4-ai-agent-mode-windows-guided-automation--104) into a local AI Agent to download the tool package, guide you step by step through the 1.04 single-session flow (`dat4 -> 6.00` + `p1` 4-site bypass), or run standalone USB recovery. The downloadable Agent package is still 1.03, and its last step is different: after unplugging USB, keep the camera on and start the update within the time that the tool shows. See **[Agent entry (Chinese)](agent/README.md)** · [Standalone USB recovery (Chinese)](agent/USB_RECOVERY.zh-CN.md) · [Agent source](software/README.en.md).
 
 ## Upgrading from an older custom build
 

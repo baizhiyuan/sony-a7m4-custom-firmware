@@ -161,7 +161,7 @@
 - Agent source lives in `no-fastboot-install/agent/source/`; the existing desktop `no-fastboot-install/software/` tree is unchanged. Publish current source snapshots without local research history, device state or binary runtime assets.
 - Keep `PROMPT.zh-CN.md` as the stable operating-policy link. `USER_PROMPT.zh-CN.md` is the short copyable entry: choose installation or USB-only recovery, then explicitly ask whether to download compatible firmware, LUT and audio. Physical actions and patch approval still require current user replies.
 - USB-only recovery starts with `status`, then the allowed `recover-usb` command. `doctor` can create a patch confirmation; it must not be used as a prerequisite for a USB-only request.
-- The standalone downloader expects the independent `M4Agent_1.00` archive root. Keep its inert ZIP fixtures and the test's relative helper path aligned when relocating source. Downloading performs one whole-ZIP size/hash check; it does not operate the camera or replace native startup integrity checks.
+- The standalone downloader expects the archive root `M4Agent_<version>`, with the version that the resource manifest names. Keep its inert ZIP fixtures and the test's relative helper path aligned when relocating source. Downloading performs one whole-ZIP size/hash check; it does not operate the camera or replace native startup integrity checks.
 - `source/SOURCE.json` records the released build's original source identity and preserved build files. Documentation/source publication does not replace the hosted ZIP or establish clean-Windows/physical-camera acceptance. Keep resource-manifest validation fields accurate and retain the original package digest.
 
 ## Agent 1.01: completed p1 menu continuation (Issues 24/25)
