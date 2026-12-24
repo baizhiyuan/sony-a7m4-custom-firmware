@@ -92,3 +92,11 @@ int32_t host_value(int32_t i) { return g_ui.val[i]; }
 int32_t host_selected(void) { return g_ui.param_sel; }
 uint32_t host_flag(int32_t what) { return what == 0 ? g_ui.open : what == 1 ? g_ui.drawer_open : what == 2 ? g_ui.bypass : what == 3 ? g_ui.hold_bypass : what == 4 ? g_ui.preset_idx : what == 5 ? g_ui.peeking : g_ui.focus_zone; }
 void host_set(int32_t i, int32_t v) { g_ui.val[i] = v; }
+void host_choose(uint32_t preset, uint32_t drawer) { g_ui.preset_idx = preset; g_ui.drawer_open = drawer; }
+void host_import(void) { loaded.reserved[2] &= ~(uint32_t)DCAL_UI_FLAG_PROFILE_MOD; card = loaded; } /* as if the stored profile came from the memory card */
+uint32_t host_has_letter(uint32_t code) { return dcal_find_glyph((uint16_t)code) != 0; }
+void host_letter(int32_t x, int32_t y) {
+    bmp_t *b = &bmp[0];
+    const fb_ctx_t fb = { .bits = b->bits, .w = b->rect[2], .h = b->rect[3], .stride = (int32_t)(b->size / (uint64_t)b->rect[3]), .fmt = b->fmt };
+    fb_draw_utf8(&fb, x, y, "D", INK_WHITE);
+}

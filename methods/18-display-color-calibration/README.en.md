@@ -55,7 +55,7 @@ Signed 11-bit Q9, column-major composition with Sony matrix"]
    - **`Reset to Stock`**: Deletes `/setting/dcal.bin` and immediately restores 100% factory LCD colors.
 3. **Workbench Controls**:
    - **Top bar**: `< Cal` (save & exit) | `On/Off` (master toggle) | `Preset ▼` (built-in presets) | `Hold to Compare` (instant original-color bypass for A/B comparison).
-   - **Sliders**: Adjust **Temperature, Tint, Saturation, Brightness, Contrast, and R/G/B gains** with immediate hardware update and zero flicker.
+   - **Sliders**: Adjust **Temperature, Tint, Saturation, Contrast, Gamma, and R/G/B gains** with immediate hardware update and zero flicker. All eight current values are shown below their names.
    - **Live View**: when opened from the shooting screen, Sony's shutter speed, aperture and ISO row is hidden and comes back on leaving.
    - **Dual input**: Tap parameters or drag sliders on the touchscreen, or use the D-pad and control dials for fine stepping.
    - **Persistence**: Exit via `< Cal` or half-press shutter; changes save atomically to `/setting/dcal.bin` and automatically reapply after cold battery-pull boot or sleep/STR wake.
@@ -89,7 +89,7 @@ python native/display-color-calibration/dcal_calibrate.py inspect output/dcal.bi
 
 - **Offline verification**: All three CP VPH P1 hooks (BGR gain, column-major `MTX2`, 49-pt 3-ch Gamma, and EVF `L=2` bypass), 712-byte `'DCL2'` CRC32 codec, event-driven AP boot/STR reapply (zero idle `CMD 0x4000` traffic), dual-ASLR `libObj.so` in-place trampolines with `0x0F3BAC`/`0x0F3D10` handshake, and workbench UI state transitions are verified via Unicorn emulation and `pytest`.
 - **On-camera verification (ILCE-7M4 unified main `6.19`)**: Confirmed on hardware for Setup Menu `MID 0x42c`, localized Chinese/English UI, playback-photo workbench touch + dial control, hold-to-compare bypass, live Temperature/Tint/Saturation/Brightness/Contrast/RGB adjustments, cold battery-pull boot and STR-wake automatic reapply without hang, and untouched factory EVF color.
-- **Not yet verified on a camera**: hiding and restoring the shutter speed, aperture and ISO row in Live View has only been tested offline.
+- **Not yet verified on a camera**: the larger text and the new layout, and hiding and restoring the shutter speed, aperture and ISO row in Live View. These have only been tested offline.
 - **Limitations**:
   - Calibrates the rear LCD preview/playback display only; captured photos/videos and EVF output are completely unaffected.
   - Because VPH P1 operates post-blend, extreme calibration settings tint both the image and white OSD overlays uniformly.
@@ -99,5 +99,5 @@ python native/display-color-calibration/dcal_calibrate.py inspect output/dcal.bi
 
 ## SD Profile Toggle & Pure-Integer Inverse-Decompose Tuning
 
-- **Top-bar `■ Profile` control**: The workbench top bar provides 5 slots (`< Cal | ■ On/Off | Preset ▼ | ■ Profile | Hold to Compare`)—green indicates an exact match to the loaded SD calibration profile, while red indicates toggled off / manually adjusted / absent—supporting one-tap toggling or immediate re-probing of `PRIVATE/DCAL/dcal.bin` via dynamic PrFILE2 drive resolution (on-camera verified).
+- **Top-bar `● Profile` control**: The workbench top bar provides 5 slots (`< Cal | On/Off | Preset ▼ | ● Profile | Hold to Compare`)—green (filled) indicates an exact match to the loaded SD calibration profile, while red (hollow) indicates toggled off / manually adjusted / absent; under the cursor the lamp is dark like the text, so only filled or hollow counts—supporting one-tap toggling or immediate re-probing of `PRIVATE/DCAL/dcal.bin` via dynamic PrFILE2 drive resolution (on-camera verified).
 - **Pure-integer inverse decomposition & `−50..+50` range**: `ap_dcal_ui.c` decomposes arbitrary imported colorimeter profiles (RGB gain + 3×3 `MTX2` + 49-pt Gamma) back onto the 8 sliders using zero-FP integer math for loss-free delta fine-tuning across **`−50..+50`** (on-camera verified).
