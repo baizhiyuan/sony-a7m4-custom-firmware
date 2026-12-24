@@ -83,7 +83,7 @@ python -X utf8 tools/bodydata_verifykey/cli.py verify `
   --key local/my-keys/updater-private.pem
 ```
 
-The tool preserves exact DAT size and frame count while automating: UFU/FDAT decoding, FAT12/SquashFS extraction via locally supplied `squashfs-tools-ng` (`--tools-dir`, `A7M4_SQUASHFS_DIR`, `vendor/local/bin` or `PATH`), `.dynsym`-first `verifyKey` patching across all four libraries, `VerificationKey.pem` replacement, `p1chksum` MD5 and `updater.sum` CRC32 updates, incremental CBC re-encryption, RSA-2048 re-signing, and 12-point verification (C1–C14). It still requires the target camera's currently installed updater to trust the matching public key.
+The tool preserves exact DAT size and frame count while automating: UFU/FDAT decoding, FAT12/SquashFS extraction via locally supplied `squashfs-tools-ng` (`--tools-dir`, `A7M4_SQUASHFS_DIR`, `vendor/local/squashfs` or `PATH`), `.dynsym`-first `verifyKey` patching across all four libraries, `VerificationKey.pem` replacement, `p1chksum` MD5 and `updater.sum` CRC32 updates, incremental CBC re-encryption, RSA-2048 re-signing, and 12-point verification (C1–C14). C7 needs a public key, C14 a private key, and C12 and C13 (comparison with the source package) need `--source`; without them these checks are not run or listed. `verify` prints `全部通过` (all passed, exit code 0) only when every requested check ran and passed. If a check was skipped, including by `--fast`, it prints `未完成` (incomplete, exit code 3), which **does not count as verified**; a failed check gives exit code 2. It still requires the target camera's currently installed updater to trust the matching public key.
 
 ## Restoration and validation limits
 

@@ -393,11 +393,16 @@ class App(tk.Tk):
                              values=(STATUS_TEXT[c['status']], c['title'], c['detail']),
                              tags=(STATUS_TAG[c['status']],))
         if rep['ok']:
-            self.lbl_concl.configure(text='结论：全部通过 —— 该构造满足公开方法的全部可离线验证断言',
+            self.lbl_concl.configure(text='结论：已执行的检查全部通过',
                                      foreground='#1a7f37')
             self.lbl_vstat.configure(text='校验完成')
+            return
+        bad = [c for c in rep['checks'] if c['status'] == 'fail']
+        if not bad:
+            self.lbl_concl.configure(text='结论：未完成 —— %d 项没有检查，不能当作通过' % len(rep['skipped']),
+                                     foreground='#9a6700')
+            self.lbl_vstat.configure(text='校验未完成')
         else:
-            bad = [c for c in rep['checks'] if c['status'] == 'fail']
             self.lbl_concl.configure(text='结论：%d 项失败，包不能被当前更新器接受' % len(bad),
                                      foreground='#c62828')
             self.lbl_vstat.configure(text='校验完成（存在问题）')

@@ -19,6 +19,9 @@ else:
     from . import config, pipeline, verify as verify_mod                          # noqa: E402
 
 
+EXIT_OK, EXIT_ERROR, EXIT_FAILED, EXIT_INCOMPLETE = 0, 1, 2, 3
+
+
 def _progress(p, msg):
     bar = int(p * 30)
     sys.stdout.write('\r[%s%s] %5.1f%% %s' % ('#' * bar, '.' * (30 - bar), p * 100, msg or ''))
@@ -52,13 +55,22 @@ def cmd_verify(a):
     for c in rep['checks']:
         mark = {'ok': 'PASS', 'fail': 'FAIL', 'warn': 'WARN', 'skip': 'SKIP'}[c['status']]
         print('[%s] %s\n       %s' % (mark, c['title'], c['detail']))
-    print('\n结论：%s' % ('全部通过' if rep['ok'] else '存在问题'))
+    failed = any(c['status'] == 'fail' for c in rep['checks'])
+    if failed:
+        conclusion, code = '存在问题', EXIT_FAILED
+    elif rep['skipped']:
+        conclusion = '未完成，%d 项没有检查（%s），不能当作通过' % (
+            len(rep['skipped']), '、'.join(rep['skipped']))
+        code = EXIT_INCOMPLETE
+    else:
+        conclusion, code = '全部通过', EXIT_OK
+    print('\n结论：%s' % conclusion)
     print('SHA-256：%s' % rep.get('sha256', ''))
     if a.report:
         with open(a.report, 'w', encoding='utf-8') as f:
             json.dump(rep, f, indent=2, ensure_ascii=False)
         print('报告已写入', a.report)
-    return 0 if rep['ok'] else 2
+    return code
 
 
 def main(argv=None):
@@ -86,7 +98,7 @@ def main(argv=None):
     v.add_argument('--key', default=None,
                    help='私钥 PEM，用于核对密钥对（默认 %s）' % config.DEFAULT_PRIV_PEM)
     v.add_argument('--source', help='源包（对比差异范围）')
-    v.add_argument('--fast', action='store_true', help='跳过逐帧校验')
+    v.add_argument('--fast', action='store_true', help='跳过逐帧校验（结论会是“未完成”）')
     v.add_argument('--tools-dir', default=None, help='squashfs-tools-ng 目录（可选）')
     v.add_argument('--report', help='写出 JSON 报告')
     v.set_defaults(func=cmd_verify)
