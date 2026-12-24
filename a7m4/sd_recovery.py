@@ -253,7 +253,7 @@ def hardware_lock():
     require(handle, 'LOCK', '不能创建设备锁')
     acquired = kernel.WaitForSingleObject(handle, 0) in (0, 0x80)
     try:
-        require(acquired, 'BUSY', '其他工具正在操作相机，请先关闭')
+        require(acquired, 'BUSY', '其他工具正在操作相机，请等它完成后再试。如果它在等驱动安装程序，请先关闭驱动安装程序（不是工具窗口）。')
         yield
     finally:
         if acquired:

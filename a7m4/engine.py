@@ -16,6 +16,12 @@ from .fat import Fat
 from .transport import Fastboot, Partition, BOOT
 from .patching import Updater, version, set_version, new_keypair
 
+# Not "close it": the other window may be writing. A backup that opened the driver installer waits for the installer.
+BUSY = ("BUSY", "其他工具正在操作相机 / Another toolkit process is using the camera",
+        "请等另一个窗口完成后再试。如果它在等驱动安装程序，请先关闭驱动安装程序（不是工具窗口）。"
+        " / Wait until the other window has finished, then retry. "
+        "If it is waiting for the driver installer, close the installer, not the tool window.")
+
 
 @contextmanager
 def hardware_lock():
@@ -31,7 +37,7 @@ def hardware_lock():
         require(handle, "LOCK", "Could not create device lock")
         acquired = kernel.WaitForSingleObject(handle, 0) in (0, 0x80)
         try:
-            require(acquired, "BUSY", "Another toolkit process is using the camera")
+            require(acquired, *BUSY)
             yield
         finally:
             if acquired:
@@ -43,7 +49,7 @@ def hardware_lock():
             try:
                 fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as e:
-                raise ToolError("BUSY", "Another toolkit process is using the camera") from e
+                raise ToolError(*BUSY) from e
             try:
                 yield
             finally:

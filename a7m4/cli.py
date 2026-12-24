@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 from .common import Assets, ToolError, read_json
-from .engine import Engine, validate_backup
+from .engine import Engine, hardware_lock, validate_backup
 
 METHODS = {
     "status": {"description": "In-memory status; no device commands", "params": {}},
@@ -57,6 +57,12 @@ def serve(engine, stream_in=None, stream_out=None):
                   "error": {"code": -32000, "message": str(e), "data": {"code": code, "hint": getattr(e, "hint", "")}}})
 
 
+def refuse_during_a_transfer():
+    """Only checked, not kept: the driver window may stay open while the user goes on with the next tool."""
+    with hardware_lock():
+        pass
+
+
 def main():
     if sys.stdout and hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -103,7 +109,8 @@ def main():
             else:
                 from .hardware import enter_fastboot
                 engine.callback = lambda data: print(json.dumps(data, ensure_ascii=False), flush=True)
-                result = enter_fastboot(engine.transport, engine.assets, engine.callback)
+                refuse_during_a_transfer()
+                result = enter_fastboot(engine.transport, engine.assets, engine.callback, refuse_during_a_transfer)
         elif args.command in ("exit", "reboot"):
             result = engine.reboot()
         elif args.command == "install-driver":
@@ -111,6 +118,7 @@ def main():
                 raise ToolError("DEMO", "Driver installation is unavailable in demo mode")
             from .hardware import install_driver
             engine.callback = lambda data: print(json.dumps(data, ensure_ascii=False), flush=True)
+            refuse_during_a_transfer()
             install_driver(engine.assets, engine.callback)
             result = {"message": "驱动窗口已关闭；连接相机后运行只检查fastboot连接。 / Run the read-only connection check after connecting the camera."}
         elif args.command == "verify-backup":

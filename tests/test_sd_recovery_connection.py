@@ -146,6 +146,25 @@ class MaintenanceConnectionErrors(unittest.TestCase):
 
     def test_valid_product_is_still_accepted(self):
         self.assertEqual(self.select(PRODUCT)['product'], 'ILCE-7M4')
+        self.assertEqual(self.select(b'product: ILCE-7M4\nFAILED (remote: unknown)\n')['product'], 'ILCE-7M4')
+
+
+class AnotherToolUsesTheCamera(unittest.TestCase):
+    def test_rescue_tool_does_not_tell_the_user_to_close_the_other_window(self):
+        """The other window may be writing. Only the driver installer may be closed."""
+        installer = '如果它在等驱动安装程序，请先关闭驱动安装程序（不是工具窗口）。'
+        kernel = unittest.mock.MagicMock()
+        kernel.WaitForSingleObject.return_value = 0x102  # WAIT_TIMEOUT: another process holds it
+        with patch.object(core, 'os', unittest.mock.Mock()) as system, \
+             patch.object(core.ctypes, 'WinDLL', return_value=kernel, create=True):
+            system.name = 'nt'
+            with self.assertRaises(core.ToolError) as caught, core.hardware_lock():
+                self.fail('The camera must not be used')
+        self.assertEqual(caught.exception.code, 'BUSY')
+        text = f'{caught.exception} {caught.exception.hint}'
+        self.assertIn(installer, text)
+        self.assertIn('等它完成', text)
+        self.assertNotIn('关闭', text.replace(installer, ''))
 
 
 if __name__ == '__main__':

@@ -176,7 +176,8 @@ def install_driver(assets, callback):
         raise ToolError("DRIVER_INSTALL", str(e), "Accept the administrator prompt. If Windows blocks the signed driver, use Device Manager to install the provided INF; keep driver-signature enforcement enabled.") from e
 
 
-def enter_fastboot(transport, assets, callback):
+def enter_fastboot(transport, assets, callback, refuse_if_busy=lambda: None):
+    """refuse_if_busy runs when the driver window closes: another tool may use the camera by then."""
     status = assets.check()
     require(status["ready"], "ASSETS_MISSING", "\n".join(status["errors"]))
     if transport.devices():
@@ -188,6 +189,7 @@ def enter_fastboot(transport, assets, callback):
                      "@(Get-CimInstance Win32_PnPEntity | Where-Object { $_.PNPDeviceID -like 'USB\\VID_18D1&PID_4EE0*' }).Count"], timeout=30).strip()
         if found.isdigit() and int(found) > 0:
             install_driver(assets, callback)
+            refuse_if_busy()
             for _ in range(20):
                 if transport.devices():
                     return transport.select()
@@ -201,6 +203,7 @@ def enter_fastboot(transport, assets, callback):
             return transport.select()
         if not installed:
             install_driver(assets, callback)
+            refuse_if_busy()
             installed = True
             deadline = time.monotonic()+60
         time.sleep(1)
