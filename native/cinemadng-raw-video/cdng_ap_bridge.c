@@ -327,6 +327,7 @@ typedef struct {
 #define CDNG_REC_RING_TIMEOUT_MS     3000u      /* 3.0 s max wait for committed CP RAW frame */
 #define CDNG_REC_MAX_CONSEC_ERR      8u         /* halt cleanly after 8 consecutive errors */
 #define CDNG_REC_STOP_WAIT_MS        500u       /* bounded teardown wait on STR / mode exit */
+#define CDNG_REC_FINISH_WAIT_MS      2000u      /* power-off during a take: time to complete its files */
 #define CDNG_REC_WARMUP_MS           500u       /* tolerate stale-enc in-flight frames right after arm */
 #define CDNG_CARRIER_MAX_STEPS       16u        /* bounded carrier-enforce retries */
 
@@ -7830,6 +7831,17 @@ int ap_cdng_should_block_mpr_rec_cmd(void) {
 int ap_cdng_is_recording(void) {
     return (__atomic_load_n(&cdng_rec_active, __ATOMIC_ACQUIRE) ||
             __atomic_load_n(&cdng_rec_thread_alive, __ATOMIC_ACQUIRE)) ? 1 : 0;
+}
+
+/* End a running take like the REC button does, and wait until its files are complete. Power-off calls
+ * this first, while the camera processor runs and the card or USB SSD still accepts data. */
+void ap_cdng_finish_take(void) {
+    __atomic_store_n(&cdng_rec_stop_req, 1u, __ATOMIC_RELEASE);
+    for (uint32_t ms = 0u; ms < CDNG_REC_FINISH_WAIT_MS; ms += 10u) {
+        if (!__atomic_load_n(&cdng_rec_thread_alive, __ATOMIC_ACQUIRE))
+            return;
+        cdng_sleep_ns(10000000L);
+    }
 }
 
 int ap_cdng_on_rec_trigger(void) {

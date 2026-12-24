@@ -85,6 +85,8 @@ extern void stock_inhibit_caution_clear(void *mgr, uint32_t id);
 extern void *native_caution_mgr_ptr; /* *(void**)0x75aabb8 */
 
 extern void main_trace_mpr_callback(const uint32_t *payload, uint32_t id); /* 0x93a0510 */
+extern int  ap_cdng_is_recording(void);  /* RAW video, cdng_ap_bridge.c */
+extern void ap_cdng_finish_take(void);
 extern uint32_t stock_get_menu_value_text(void *menu_db, uint32_t mid,
                                           void *out_var_container);        /* 0x1c07fd0 */
 extern uint32_t stock_is_supported_inner(void *this_ptr, uint32_t id);     /* 0x1c03ec4 */
@@ -269,7 +271,7 @@ static int usb_ap_is_enabled(void)
 
 static int usb_ap_is_recording(void)
 {
-    if (g_rec_busy_local) return 1;
+    if (g_rec_busy_local || ap_cdng_is_recording()) return 1;
     volatile usb_ssd_state_t *st = usb_ap_get_state();
     return (st && st->recording_busy != 0u) ? 1 : 0;
 }
@@ -321,11 +323,14 @@ static int usb_ap_send_cmd_sync(uint32_t op, uint32_t arg, uint32_t timeout_ms)
 /* Warm Suspend / Resume lifecycle hooks (vtable .rela.dyn replacements):
  *   - sequence_power_off::run (vtable 0x59cd9f8 -> 0x34b84b0): quiesce SSD/xHCI/DWC3/Beets
  *     back to 100% stock Sink/Device BEFORE Sony enters Warm Suspend-to-RAM (warm.mode=2).
+ *     Sony starts this sequence only after its own movies and photos are written, but does not
+ *     know about RAW video. A RAW take is therefore completed first, on a card as well.
  *   - sequence_power_on::run (0x59cdb10) & sequence_power_off_cancel::run (0x59cdac0):
  *     re-arm Beets DRP/Host AFTER Sony's power-on USB init completes. */
 __attribute__((visibility("default")))
 void usb_power_off_run_hook(void *self)
 {
+    ap_cdng_finish_take();
     if (usb_ap_is_enabled()) {
         (void)usb_ap_send_cmd_sync(USB_SSD_CMD_SUSPEND, 0u, 2000u);
     }

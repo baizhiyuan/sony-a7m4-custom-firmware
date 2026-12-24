@@ -82,6 +82,7 @@ X:/SONY_RAW/
 > - Enabling `RAW Video` automatically interlocks conflicting File Format, Movie Settings, S&Q, Proxy, and APS-C menus, restoring all stock menus immediately when turned Off.
 > - **2.3K 24/25/30p DNG** or **2.3K–3.5K RDC6 SRAW**: Fast CFexpress Type A or a 10 Gbps USB-C SSD ([Method 19](../19-usb-ssd-recording/README.en.md)) provides generous margin.
 > - **3.5K OG 50p DNG** or **4.6K / 5.8K / 7K RDC6 SRAW**: **CFexpress Type A** or an **exFAT 10 Gbps USB-C SSD** (with UASP 32-stream `uas.ko` + Route B zero-copy AIO / `UPIN 0x80200` async DNG) is strongly recommended.
+> - If the camera is switched off during a take, the take is ended normally and its files are completed first (at most 2 seconds). Only then the SSD is disconnected and power-off continues.
 
 ---
 

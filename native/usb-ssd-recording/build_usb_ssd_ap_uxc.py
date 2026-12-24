@@ -683,6 +683,7 @@ def discover_chain_targets(
             ("ap_cdng_should_block_mpr_rec_cmd", "ap_cdng_should_block_mpr_rec_cmd"),
             ("ap_cdng_is_recording", "ap_cdng_is_recording"),
             ("ap_cdng_on_rec_trigger", "ap_cdng_on_rec_trigger"),
+            ("ap_cdng_finish_take", "ap_cdng_finish_take"),
         ):
             if src_k in msyms:
                 chain[dst_k] = msyms[src_k]
