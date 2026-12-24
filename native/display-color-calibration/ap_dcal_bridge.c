@@ -30,6 +30,7 @@ extern int32_t fsys_read_plt(void *handle, void *buf, uint32_t len);
 extern int32_t fsys_close_plt(void *handle);
 extern int32_t fsys_remove_plt(const char *path);
 extern int32_t fsys_rename_plt(const char *old_path, const char *new_path);
+extern uint32_t ap_dcal_ui_is_open(void); /* ap_dcal_ui.c */
 
 typedef struct {
     uint32_t op;
@@ -79,7 +80,7 @@ static uint32_t dcal_sd_reset_count;
 static uint32_t dcal_cp_push_count;
 static dcal_req_file_t dcal_req_buf;
 static dcal_rsp_file_t dcal_rsp_buf;
-static dcal_file_t     dcal_file_buf;
+static dcal_file_t     dcal_file_buf;  /* the profile in use: changed only by dcal_use_file() */
 
 /* Lock-free UI -> Worker mailbox (serialized on ap_dcal_stage0_poll thread, zero UI blocking) */
 #define DCAL_MB_NONE  0u
@@ -94,15 +95,6 @@ static dcal_file_t dcal_ui_mb_file;
 static uint32_t    dcal_ui_mb_seq;
 static uint32_t    dcal_ui_mb_done_seq;
 static int32_t     dcal_ui_mb_last_rc;
-
-static inline long dcal_unlink(const char *path) {
-    register long x0 __asm__("x0") = OG_AT_FDCWD;
-    register long x1 __asm__("x1") = (long)path;
-    register long x2 __asm__("x2") = 0;
-    register long x8 __asm__("x8") = 35; /* __NR_unlinkat */
-    __asm__ volatile ("svc #0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x8) : "memory");
-    return x0;
-}
 
 static inline void dcal_wr16(uint8_t *p, uint16_t v) {
     p[0] = (uint8_t)(v & 0xFFu);
@@ -238,14 +230,31 @@ static int dcal_atomic_save_setting(const dcal_file_t *f) {
     return 0;
 }
 
-static int dcal_load_and_push_setting(void) {
-    if (!dcal_read_exact_linux(dcal_setting_path, &dcal_file_buf, sizeof(dcal_file_buf)))
-        return 0;
-    if (!dcal_validate_file(&dcal_file_buf))
-        return -1;
-    if (dcal_push_file_to_cp(&dcal_file_buf) != 0)
-        return -2;
+static void dcal_mb_lock(void) {
+    while (__atomic_exchange_n(&dcal_ui_mb_lock, 1u, __ATOMIC_ACQUIRE)) {}
+}
+
+static void dcal_mb_unlock(void) {
+    __atomic_store_n(&dcal_ui_mb_lock, 0u, __ATOMIC_RELEASE);
+}
+
+/* Call this only for a file that was checked and that the CP accepted. */
+static void dcal_use_file(const dcal_file_t *f) {
+    dcal_mb_lock();
+    dcal_file_buf = *f;
     dcal_ap_loaded_ok = 1u;
+    dcal_mb_unlock();
+}
+
+static int dcal_load_and_push_setting(void) {
+    dcal_file_t f;
+    if (!dcal_read_exact_linux(dcal_setting_path, &f, sizeof(f)))
+        return 0;
+    if (!dcal_validate_file(&f))
+        return -1;
+    if (dcal_push_file_to_cp(&f) != 0)
+        return -2;
+    dcal_use_file(&f);
     return 1;
 }
 
@@ -288,11 +297,15 @@ static void dcal_poll_sd_import(void) {
         "B:/DCAL/dcal.bin.applied",
     };
 
+    /* An open calibration screen works on its own copy and would write that over the new profile. */
+    if (ap_dcal_ui_is_open())
+        return;
+
     /* Emergency / user SD reset takes priority */
     for (unsigned i = 0u; i < 4u; i++) {
         if (dcal_exists_fsys(reset_paths[i])) {
             uint32_t val = 0u;
-            (void)dcal_unlink(dcal_setting_path);
+            (void)og_unlink(dcal_setting_path);
             (void)dcal_cp_rpc(DCAL_OP_RESET_PROFILE, 3u, &val);
             (void)fsys_remove_plt(reset_paths[i]);
             dcal_ap_loaded_ok = 0u;
@@ -302,14 +315,15 @@ static void dcal_poll_sd_import(void) {
     }
 
     /* Auto-import valid dcal.bin from SD slot 1 (A:) or slot 2 (B:) */
+    dcal_file_t f;
     for (unsigned i = 0u; i < 4u; i++) {
-        if (dcal_read_exact_fsys(import_paths[i], &dcal_file_buf, sizeof(dcal_file_buf))) {
-            if (dcal_validate_file(&dcal_file_buf)) {
-                if (dcal_atomic_save_setting(&dcal_file_buf) == 0 &&
-                    dcal_push_file_to_cp(&dcal_file_buf) == 0) {
+        if (dcal_read_exact_fsys(import_paths[i], &f, sizeof(f))) {
+            if (dcal_validate_file(&f)) {
+                if (dcal_atomic_save_setting(&f) == 0 &&
+                    dcal_push_file_to_cp(&f) == 0) {
                     (void)fsys_remove_plt(applied_paths[i]);
                     (void)fsys_rename_plt(import_paths[i], applied_paths[i]);
-                    dcal_ap_loaded_ok = 1u;
+                    dcal_use_file(&f);
                     dcal_sd_import_count++;
                 }
             }
@@ -327,23 +341,24 @@ static int dcal_handle_ap_meta(uint32_t op, uint32_t arg, uint32_t *out_val) {
         return 0;
     }
     case DCAL_AP_SAVE_TMP_SETTING: {
-        if (!dcal_read_exact_linux(dcal_save_tmp_path, &dcal_file_buf, sizeof(dcal_file_buf))) {
+        dcal_file_t f;
+        if (!dcal_read_exact_linux(dcal_save_tmp_path, &f, sizeof(f))) {
             *out_val = DCAL_STATUS_ERR;
             return 0;
         }
-        (void)dcal_unlink(dcal_save_tmp_path);
-        if (!dcal_validate_file(&dcal_file_buf) ||
-            dcal_atomic_save_setting(&dcal_file_buf) != 0 ||
-            dcal_push_file_to_cp(&dcal_file_buf) != 0) {
+        (void)og_unlink(dcal_save_tmp_path);
+        if (!dcal_validate_file(&f) ||
+            dcal_atomic_save_setting(&f) != 0 ||
+            dcal_push_file_to_cp(&f) != 0) {
             *out_val = DCAL_STATUS_ERR;
             return 0;
         }
-        dcal_ap_loaded_ok = 1u;
+        dcal_use_file(&f);
         *out_val = DCAL_STATUS_OK;
         return 0;
     }
     case DCAL_AP_DELETE_SETTING:
-        (void)dcal_unlink(dcal_setting_path);
+        (void)og_unlink(dcal_setting_path);
         (void)dcal_cp_rpc(DCAL_OP_RESET_PROFILE, 3u, &cp_val);
         dcal_ap_loaded_ok = 0u;
         *out_val = DCAL_STATUS_OK;
@@ -366,14 +381,6 @@ static int dcal_handle_ap_meta(uint32_t op, uint32_t arg, uint32_t *out_val) {
         *out_val = DCAL_STATUS_ERR;
         return -1;
     }
-}
-
-static void dcal_mb_lock(void) {
-    while (__atomic_exchange_n(&dcal_ui_mb_lock, 1u, __ATOMIC_ACQUIRE)) {}
-}
-
-static void dcal_mb_unlock(void) {
-    __atomic_store_n(&dcal_ui_mb_lock, 0u, __ATOMIC_RELEASE);
 }
 
 /* Called by ap_dcal_ui.c when opening overlay: returns 1 if valid calibration exists, 0 if stock. */
@@ -449,7 +456,7 @@ static void dcal_drain_ui_mailbox(void) {
     int rc = -1;
     if (cmd == DCAL_MB_RESET) {
         uint32_t val = 0u;
-        (void)dcal_unlink(dcal_setting_path);
+        (void)og_unlink(dcal_setting_path);
         rc = (dcal_cp_rpc(DCAL_OP_RESET_PROFILE, 0u, &val) == 0 && val == DCAL_STATUS_OK) ? 0 : -1;
         dcal_mb_lock();
         dcal_ap_loaded_ok = 0u;
@@ -462,18 +469,12 @@ static void dcal_drain_ui_mailbox(void) {
         if (cmd == DCAL_MB_SAVE) {
             if (dcal_atomic_save_setting(&f) == 0 &&
                 dcal_push_lcd_delta_to_cp(f.master_enable, &f.lcd, DCAL_DIRTY_ALL) == 0) {
-                dcal_mb_lock();
-                dcal_file_buf = f;
-                dcal_ap_loaded_ok = 1u;
-                dcal_mb_unlock();
+                dcal_use_file(&f);
                 rc = 0;
             }
         } else {
             if (dcal_push_lcd_delta_to_cp(f.master_enable, &f.lcd, dirty) == 0) {
-                dcal_mb_lock();
-                dcal_file_buf = f;
-                dcal_ap_loaded_ok = 1u;
-                dcal_mb_unlock();
+                dcal_use_file(&f);
                 rc = 0;
             }
         }
@@ -555,7 +556,7 @@ void ap_dcal_stage0_poll(void) {
     if (fd >= 0) {
         long n = og_read(fd, &dcal_req_buf, sizeof(dcal_req_buf));
         (void)og_close(fd);
-        (void)dcal_unlink(dcal_req_path);
+        (void)og_unlink(dcal_req_path);
 
         if (n >= 16L && dcal_req_buf.magic == DCAL_REQ_MAGIC &&
             dcal_req_buf.count >= 1u && dcal_req_buf.count <= DCAL_MAX_OPS &&

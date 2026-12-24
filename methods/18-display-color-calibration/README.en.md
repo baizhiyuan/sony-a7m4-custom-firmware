@@ -80,7 +80,8 @@ python native/display-color-calibration/dcal_calibrate.py fit-xyz `
 python native/display-color-calibration/dcal_calibrate.py inspect output/dcal.bin
 ```
 
-- **SD auto-import**: Copy `dcal.bin` to **`PRIVATE/DCAL/dcal.bin`** on the SD card; on boot AP verifies the magic and CRC32, persists it to `/setting/dcal.bin`, and applies it immediately.
+- **SD auto-import**: Copy `dcal.bin` to **`PRIVATE/DCAL/dcal.bin`** on the SD card; on boot AP verifies the magic and CRC32, persists it to `/setting/dcal.bin`, and applies it immediately. While the calibration screen is open the card is not read; the import follows a few seconds after you close it.
+- **After importing**: `On/Off` and hold-to-compare only switch the imported profile off and on; its data stays as it is. Its matrix and gamma curves have no sliders, so moving a slider or choosing a preset replaces the whole profile with the slider values. This has only been tested offline.
 - **Emergency SD reset**: Place an empty file at **`PRIVATE/DCAL/dcal_reset.txt`** on the SD card and power on to erase `/setting/dcal.bin` and restore stock LCD colors.
 
 ---
