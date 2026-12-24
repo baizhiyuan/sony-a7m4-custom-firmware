@@ -101,6 +101,7 @@ python native/cinemadng-raw-video/sraw_to_cdng.py X:\SONY_RAW --bits 12 --worker
 ```
 
 - Key flags: `--bits {12,16}`, `--workers N`, `--gyro-source {auto,sidecar,inline}` (prefers valid `.gcsv`/`.GCV` sidecars and falls back to inline LMB gyro), `--active-offset X,Y` (even Bayer origin override), `--verify-hash` (`FRM3` FNV-1a64 payload check), `--no-wav`, and `--no-gyro`.
+- Recordings that ended with a full card or a switched-off camera can be converted too: a last part without a complete frame is skipped, and parts that do not follow each other are mentioned; for an unreadable clip, the place and the reason are shown and the other clips are still converted (exit code 1); if the WAV header says 0 seconds, the exported copy gets the real length and the original stays unchanged.
 - Emits TIFF `Software` tag `"ILCE-7M4 SRAW-to-CDNG"`, calibrated dual-illuminant A7M4 `ColorMatrix1/2`, `ForwardMatrix1/2`, `AsShotNeutral = [1, 1, 1]` (matching BIONZ XR L1 pre-WB RAW), and SMPTE ST 12-2 TimeCodes ready for DaVinci Resolve.
 
 ---

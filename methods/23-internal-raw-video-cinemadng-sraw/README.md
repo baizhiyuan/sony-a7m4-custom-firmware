@@ -101,6 +101,7 @@ python native/cinemadng-raw-video/sraw_to_cdng.py X:\SONY_RAW --bits 12 --worker
 ```
 
 - 常用选项：`--bits {12,16}`（12-bit 紧凑打包或 16-bit 零重定量）、`--workers N`（多进程并行）、`--gyro-source {auto,sidecar,inline}`（优先伴生 `.gcsv`/`.GCV` 并自动回退内联陀螺仪）、`--active-offset X,Y`（覆盖偶对齐 Bayer 有效区起点）、`--verify-hash`（校验 `FRM3` FNV-1a64 帧头哈希）、`--no-wav` / `--no-gyro`。
+- 卡写满或录制中关机后也能转换：最后一卷没有完整画面时会跳过，分卷不连续时会提示；某个片段读不了时会报出位置和原因，其余片段继续转换（退出码 1）；WAV 文件头写着 0 秒时，导出的副本会补上实际长度，原文件不变。
 - 转码输出的 DNG `Software` 标签（`0x0131`）为 `"ILCE-7M4 SRAW-to-CDNG"`，内置经过实机标定的 A7M4 双光源 `ColorMatrix1/2`、`ForwardMatrix1/2`、`AsShotNeutral = [1, 1, 1]`（BIONZ XR L1 已完成数字白平衡）与 SMPTE ST 12-2 时间码，可直接拖入 DaVinci Resolve 剪辑与调色。
 
 ---

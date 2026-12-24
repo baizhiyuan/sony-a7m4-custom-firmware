@@ -57,6 +57,7 @@ import shutil
 import struct
 import sys
 import time
+import traceback
 from typing import Optional, Sequence
 
 import numpy as np
@@ -70,6 +71,7 @@ SRAW_FRAME_MAGIC = 0x334D5246  # "FRM3" little-endian
 SRAW_INDX_MAGIC = b"A7M4INDX"
 SRAW_ACRP_MAGIC = b"ACRP"  # 0x50524341 LE optional active crop origin extension @ hdr+416
 SRAW_FILE_SUFFIXES = (".sraw", ".srw")
+MACOS_HIDDEN_PREFIX = "._"  # macOS may add a hidden "._C0001.SRAW" next to C0001.SRAW on exFAT drives
 
 FIXED_DNG_HEADER_BYTES = 4096
 MAX_INDEX_PAYLOAD = 256 * 1024 * 1024
@@ -675,6 +677,83 @@ def parse_sraw(path: str | Path) -> tuple[SrawMetadata, list[FrameEntry]]:
         hdr_active_y=hdr_active_y,
     )
     return meta, entries
+
+
+def parse_clip(
+    parts: Sequence[str | Path],
+) -> tuple[list[tuple[SrawMetadata, list[FrameEntry]]], Optional[Exception]]:
+    """Parse all roll parts of a clip, and return why the last one is unusable if frames may be lost with it.
+
+    On a full card, the last part often holds no complete frame. Then nothing is lost, and there is only a message.
+    """
+    parsed: list[tuple[SrawMetadata, list[FrameEntry]]] = []
+    for i, part in enumerate(parts):
+        is_last = 0 < i == len(parts) - 1
+        problem: Optional[Exception] = None
+        try:
+            meta, entries = parse_sraw(part)
+        except OSError as exc:
+            exc.filename = exc.filename or str(part)  # a read error does not name the file
+            problem = exc
+        except ValueError as exc:
+            if is_last and not _may_hold_a_frame(Path(part), *parsed[0]):
+                print(f"[WARN] Last part skipped, it holds no complete frame: {exc}", file=sys.stderr)
+                break
+            problem = exc
+        else:
+            if parsed:
+                problem = _format_mismatch(meta, parsed[0][0])
+        if problem is not None:
+            if is_last:
+                return parsed, problem
+            raise problem
+        if parsed:
+            _warn_about_a_gap(*parsed[-1], meta, entries)
+        parsed.append((meta, entries))
+    return parsed, None
+
+
+def _format_mismatch(meta: SrawMetadata, meta0: SrawMetadata) -> Optional[ValueError]:
+    """All roll parts of a clip must have the geometry and the format of the first one."""
+    if (meta.width, meta.height, meta.active_w, meta.active_h, meta.raw_fmt) == (
+        meta0.width, meta0.height, meta0.active_w, meta0.active_h, meta0.raw_fmt
+    ):
+        return None
+    return ValueError(
+        f"Incompatible roll part {meta.path}: {meta.width}x{meta.height} "
+        f"(active {meta.active_w}x{meta.active_h}, fmt={meta.raw_fmt}) vs "
+        f"{meta0.path}: {meta0.width}x{meta0.height} "
+        f"(active {meta0.active_w}x{meta0.active_h}, fmt={meta0.raw_fmt})"
+    )
+
+
+def _warn_about_a_gap(
+    before: SrawMetadata, before_entries: Sequence[FrameEntry], meta: SrawMetadata, entries: Sequence[FrameEntry]
+) -> None:
+    """The camera numbers the frames of a recording without a gap, also across its parts."""
+    expected = _frame_number(before, before_entries[-1]) + 1
+    number = _frame_number(meta, entries[0])
+    if number != expected:
+        print(
+            f"[WARN] {meta.path} does not follow {before.path.name}: it starts with frame {number} instead of {expected}. "
+            f"A part may be missing or overwritten.",
+            file=sys.stderr,
+        )
+
+
+def _frame_number(meta: SrawMetadata, entry: FrameEntry) -> int:
+    with meta.path.open("rb") as fp:
+        fp.seek(entry.file_offset + 4)
+        return struct.unpack("<I", fp.read(4))[0]
+
+
+def _may_hold_a_frame(part: Path, meta: SrawMetadata, entries: Sequence[FrameEntry]) -> bool:
+    """Compare an unreadable part with the first part of the clip: is it long enough, and was anything written there?"""
+    if part.stat().st_size < meta.header_size + meta.frame_hdr_size + min(e.payload_len for e in entries):
+        return False
+    with part.open("rb") as fp:
+        fp.seek(meta.header_size)
+        return any(fp.read(meta.frame_hdr_size))
 
 
 def resolve_active_offset(
@@ -1648,25 +1727,89 @@ def find_companion_wav(
     sole_clip_in_dir: bool,
 ) -> Optional[Path]:
     src_dir = meta.path.parent
+    names = [f"{stem}.WAV" for stem in _candidate_companion_stems(meta, clip_name)]
     safe_wav = sanitize_companion_filename(meta.wav_name)
-    if safe_wav:
-        found = _find_case_insensitive_file(src_dir, safe_wav)
+    if safe_wav:  # last, because after renaming a clip and its sound, the name in the header may belong to another clip
+        names.append(safe_wav)
+    for name in names:
+        found = _find_case_insensitive_file(src_dir, name)
         if found is not None:
             return found
 
-    for stem in _candidate_companion_stems(meta, clip_name):
-        found = _find_case_insensitive_file(src_dir, f"{stem}.WAV")
-        if found is not None:
-            return found
+    return _only_file_with_suffix(src_dir, (".wav",)) if sole_clip_in_dir else None
 
-    if sole_clip_in_dir:
-        wavs = sorted(
-            (p for p in src_dir.iterdir() if p.is_file() and p.suffix.lower() == ".wav"),
-            key=lambda p: p.name.lower(),
-        )
-        if len(wavs) == 1:
-            return wavs[0]
+
+def _only_file_with_suffix(directory: Path, suffixes: tuple[str, ...]) -> Optional[Path]:
+    """The only such file in a folder. The hidden "._" files of macOS do not count."""
+    found = [
+        p for p in directory.iterdir()
+        if p.suffix.lower() in suffixes and not p.name.startswith(MACOS_HIDDEN_PREFIX) and p.is_file()
+    ]
+    return found[0] if len(found) == 1 else None
+
+
+def _missing_wav_length(path: Path) -> Optional[tuple[int, int, float]]:
+    """Position of the "data" chunk, number of sample bytes and seconds, if the WAV header says 0 bytes but samples follow."""
+    size = min(path.stat().st_size, 0xFFFFE000)
+    byte_rate = block_align = 0
+    with path.open("rb") as fp:
+        riff = fp.read(12)
+        if riff[:4] != b"RIFF" or riff[8:] != b"WAVE":
+            return None
+        while len(chunk := fp.read(8)) == 8:
+            name, length = struct.unpack("<4sI", chunk)
+            start = fp.tell()
+            if name == b"data":
+                if length or not byte_rate or not block_align:
+                    return None
+                samples = (size - start) // block_align * block_align
+                if samples <= 0 or 8 + struct.unpack("<I", riff[4:8])[0] > start:  # no sound, or it is something else
+                    return None
+                return start - 8, samples, samples / byte_rate
+            if name == b"fmt " and len(fmt := fp.read(14)) == 14:
+                byte_rate, block_align = struct.unpack_from("<IH", fmt, 8)
+            fp.seek(start + length + (length & 1))
     return None
+
+
+def copy_companion_wav(src: Path, dst: Path) -> Optional[float]:
+    """Copy the sound of a clip. The recording itself is never changed.
+
+    The camera sets the length in the header at the end of the recording. If that did not happen (full card, or switched
+    off while recording), players show 0 s. Then the copy gets the real length, which is returned in seconds.
+    """
+    missing = _missing_wav_length(src)
+    if _is_next_to_recording(dst, src):
+        if not dst.samefile(src):  # C0001.WAV and C0001.wav are one file on most systems, but not on Linux
+            print(f"[WARN] {dst} is already in the folder of the recording and is not replaced by {src.name}.", file=sys.stderr)
+        elif missing:
+            print(
+                f"[WARN] {src}: the header says 0 s, but {missing[2]:.2f} s of sound follow. Recordings are not changed; "
+                f"use another output folder to get a copy with the right length.",
+                file=sys.stderr,
+            )
+        return None
+    shutil.copyfile(src, dst)
+    if missing:
+        data_chunk, samples, _ = missing
+        with dst.open("r+b") as fp:
+            fp.seek(4)
+            fp.write(struct.pack("<I", data_chunk + samples))
+            fp.seek(data_chunk + 4)
+            fp.write(struct.pack("<I", samples))
+    _copy_time(src, dst)
+    return missing[2] if missing else None
+
+
+def _is_next_to_recording(dst: Path, recording: Path) -> bool:
+    """Is the output file already there, in the folder of the recording? It may be from the camera and is never replaced."""
+    return dst.exists() and dst.parent.samefile(recording.parent)
+
+
+def _copy_time(src: Path, dst: Path) -> None:
+    """Unlike shutil.copystat, leave out the write protection. Otherwise the next run cannot replace the copy."""
+    stat = src.stat()
+    os.utime(dst, ns=(stat.st_atime_ns, stat.st_mtime_ns))
 
 
 def find_companion_gyro_sidecar(
@@ -1685,18 +1828,9 @@ def find_companion_gyro_sidecar(
                 if not require_valid or count_valid_gcsv_samples(found) > 0:
                     return found
 
-    if sole_clip_in_dir:
-        sidecars = sorted(
-            (
-                p
-                for p in src_dir.iterdir()
-                if p.is_file() and p.suffix.lower() in (".gcsv", ".gcv")
-            ),
-            key=lambda p: p.name.lower(),
-        )
-        if len(sidecars) == 1:
-            if not require_valid or count_valid_gcsv_samples(sidecars[0]) > 0:
-                return sidecars[0]
+    found = _only_file_with_suffix(src_dir, (".gcsv", ".gcv")) if sole_clip_in_dir else None
+    if found is not None and (not require_valid or count_valid_gcsv_samples(found) > 0):
+        return found
     return None
 
 
@@ -1797,7 +1931,11 @@ def discover_clips(
     by_dir: dict[Path, list[Path]] = {}
     for root_str, _dirs, fnames in os.walk(inp):
         root_p = Path(root_str)
-        sraws = [root_p / fn for fn in fnames if Path(fn).suffix.lower() in SRAW_FILE_SUFFIXES]
+        sraws = [
+            root_p / fn
+            for fn in fnames
+            if Path(fn).suffix.lower() in SRAW_FILE_SUFFIXES and not fn.startswith(MACOS_HIDDEN_PREFIX)
+        ]
         if sraws:
             by_dir[root_p] = sraws
 
@@ -1984,24 +2122,9 @@ def transcode_clip(
 
     t_start = time.perf_counter()
     part_paths = [Path(p) for p in parts]
-    parsed_parts: list[tuple[SrawMetadata, list[FrameEntry]]] = [parse_sraw(p) for p in part_paths]
+    parsed_parts, last_part_error = parse_clip(part_paths)
+    part_paths = part_paths[: len(parsed_parts)]
     meta0, entries0 = parsed_parts[0]
-
-    # Verify geometry & format compatibility across stitched FAT32 roll parts
-    for pm, _ in parsed_parts[1:]:
-        if (
-            pm.width != meta0.width
-            or pm.height != meta0.height
-            or pm.active_w != meta0.active_w
-            or pm.active_h != meta0.active_h
-            or pm.raw_fmt != meta0.raw_fmt
-        ):
-            raise ValueError(
-                f"Incompatible roll part {pm.path}: {pm.width}x{pm.height} "
-                f"(active {pm.active_w}x{pm.active_h}, fmt={pm.raw_fmt}) vs "
-                f"{meta0.path}: {meta0.width}x{meta0.height} "
-                f"(active {meta0.active_w}x{meta0.active_h}, fmt={meta0.raw_fmt})"
-            )
 
     active_x, active_y = resolve_active_offset(meta0, active_offset)
     _validate_crop(meta0.width, meta0.height, meta0.active_w, meta0.active_h, active_x, active_y)
@@ -2109,11 +2232,12 @@ def transcode_clip(
 
     # Companion .WAV pairing & copy
     wav_dst: Optional[Path] = None
+    wav_repaired_s: Optional[float] = None
     if copy_wav:
         wav_src = find_companion_wav(meta0, eff_clip_name, sole_clip_in_dir=sole_clip_in_dir)
         if wav_src is not None:
             wav_dst = out_path / f"{eff_clip_name}.wav"
-            shutil.copy2(wav_src, wav_dst)
+            wav_repaired_s = copy_companion_wav(wav_src, wav_dst)
 
     # Gyro .gcsv export:
     #   - auto: prefer valid companion 2000 Hz sidecar .gcsv/.GCV (zero-drop), fallback to inline
@@ -2138,8 +2262,17 @@ def transcode_clip(
                 sidecar_samples = count_valid_gcsv_samples(sidecar)
                 if sidecar_samples > 0:
                     gcsv_dst = out_path / f"{eff_clip_name}.gcsv"
-                    if sidecar.resolve() != gcsv_dst.resolve():
-                        shutil.copy2(sidecar, gcsv_dst)
+                    if _is_next_to_recording(gcsv_dst, meta0.path):
+                        if not gcsv_dst.samefile(sidecar):
+                            print(
+                                f"[WARN] {gcsv_dst} is already in the folder of the recording and is not replaced; "
+                                f"the gyro data is in {sidecar.name}.",
+                                file=sys.stderr,
+                            )
+                        gcsv_dst = sidecar
+                    elif sidecar.resolve() != gcsv_dst.resolve():
+                        shutil.copyfile(sidecar, gcsv_dst)
+                        _copy_time(sidecar, gcsv_dst)
                     gcsv_samples = sidecar_samples
                     gyro_source_used = "sidecar"
                     gyro_sidecar_src = sidecar
@@ -2158,9 +2291,16 @@ def transcode_clip(
                 orientation=orientation,
                 readout_ms=readout_ms,
             )
-            if inline is not None:
+            inline_dst = out_path / f"{eff_clip_name}.gcsv"
+            if inline is not None and _is_next_to_recording(inline_dst, meta0.path):
+                print(
+                    f"[WARN] {inline_dst} is already in the folder of the recording and is not replaced; "
+                    f"use another output folder to get the gyro data of the .SRAW.",
+                    file=sys.stderr,
+                )
+            elif inline is not None:
                 gcsv_text, _slots, gcsv_samples = inline
-                gcsv_dst = out_path / f"{eff_clip_name}.gcsv"
+                gcsv_dst = inline_dst
                 gcsv_dst.write_text(gcsv_text, encoding="utf-8", newline="\n")
                 gyro_source_used = "inline"
                 gyro_legacy_lseq_shifted = inline.legacy_lseq_shifted
@@ -2205,7 +2345,8 @@ def transcode_clip(
         idx_str = "INDX" if all(result.used_index_parts) else "FRM3-SCAN"
         extras = []
         if wav_dst is not None:
-            extras.append(f"WAV={wav_dst.name}")
+            repaired = f"(length set to {wav_repaired_s:.2f} s)" if wav_repaired_s else ""
+            extras.append(f"WAV={wav_dst.name}{repaired}")
         if gcsv_dst is not None:
             if gyro_source_used == "sidecar" and gyro_sidecar_src is not None:
                 extras.append(
@@ -2227,6 +2368,8 @@ def transcode_clip(
             f"active_offset=({active_x},{active_y}) {bits}-bit DNG "
             f"@ {fps_perf:.2f} fps ({mb_s:.1f} MiB/s) -> {result.out_dir}{extra_txt}"
         )
+    if last_part_error is not None:
+        raise ValueError(f"the last part is missing in the output: {last_part_error}") from last_part_error
     return result
 
 
@@ -2377,10 +2520,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         d = c.parts[0].parent
         dir_counts[d] = dir_counts.get(d, 0) + 1
 
+    failed: list[str] = []
+
+    def report_failure(clip: DiscoveredClip, exc: Exception) -> None:
+        """One clip must not stop the others, whatever is wrong with it. Names can repeat, so the folder is shown too."""
+        failed.append(str(clip.parts[0].parent / clip.clip_name))
+        print(f"[ERROR] {failed[-1]}: {traceback.format_exception_only(type(exc), exc)[-1].strip()}", file=sys.stderr)
+
     if args.info:
         summary = []
         for c in clips:
-            parsed = [parse_sraw(p) for p in c.parts]
+            try:
+                parsed, last_part_error = parse_clip(c.parts)
+            except Exception as exc:
+                report_failure(c, exc)
+                continue
+            if last_part_error is not None:
+                report_failure(c, last_part_error)
             m0 = parsed[0][0]
             ax, ay = resolve_active_offset(m0, args.active_offset)
             total_frames = sum(len(es) for _, es in parsed)
@@ -2391,7 +2547,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             summary.append(
                 {
                     "clip_name": c.clip_name,
-                    "parts": [str(p) for p in c.parts],
+                    "parts": [str(m.path) for m, _ in parsed],
                     "format": m0.format_label,
                     "raw_fmt": m0.raw_fmt,
                     "mode_key": f"0x{m0.mode_key:04X}",
@@ -2412,30 +2568,35 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 }
             )
         print(json.dumps(summary, indent=2, ensure_ascii=False))
-        return 0
+        return 1 if failed else 0
 
     for c in clips:
         sole = dir_counts.get(c.parts[0].parent, 1) == 1
-        transcode_clip(
-            c.parts,
-            c.out_dir,
-            clip_name=c.clip_name,
-            bits=args.bits,
-            active_offset=args.active_offset,
-            baseline_exposure=args.baseline_exposure,
-            workers=args.workers,
-            start_frame=args.start_frame,
-            max_frames=args.max_frames,
-            copy_wav=not args.no_wav,
-            extract_gyro=not args.no_gyro,
-            gyro_source=args.gyro_source,
-            orientation=args.orientation,
-            readout_ms=args.readout_ms,
-            verify_hash=args.verify_hash,
-            sole_clip_in_dir=sole,
-            quiet=args.quiet,
-        )
-    return 0
+        try:
+            transcode_clip(
+                c.parts,
+                c.out_dir,
+                clip_name=c.clip_name,
+                bits=args.bits,
+                active_offset=args.active_offset,
+                baseline_exposure=args.baseline_exposure,
+                workers=args.workers,
+                start_frame=args.start_frame,
+                max_frames=args.max_frames,
+                copy_wav=not args.no_wav,
+                extract_gyro=not args.no_gyro,
+                gyro_source=args.gyro_source,
+                orientation=args.orientation,
+                readout_ms=args.readout_ms,
+                verify_hash=args.verify_hash,
+                sole_clip_in_dir=sole,
+                quiet=args.quiet,
+            )
+        except Exception as exc:
+            report_failure(c, exc)
+    if failed and len(clips) > 1:
+        print(f"[ERROR] {len(failed)} of {len(clips)} clips not converted completely: {', '.join(failed)}", file=sys.stderr)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
