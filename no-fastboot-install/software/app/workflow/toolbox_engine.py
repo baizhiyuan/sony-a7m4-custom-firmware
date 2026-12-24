@@ -341,8 +341,10 @@ def run_oneclick(
                 print(f"正在提交 {len(plan['windows'])} 个差异窗口（变更 {plan['changed_bytes']} B），请勿断电或拔线…", flush=True)
 
                 def on_commit_prog(step, done, total):
-                    lbl = "暂存差异窗口" if step == "staging" else "原子提交并全盘校验 p1"
+                    lbl = "暂存差异窗口" if step == "staging" else client.WRITING_P1
                     emit_progress(done, total, f"{lbl} ({done}/{total})")
+                    if step == "committing":  # the request is sent next: from now on only the camera knows
+                        flow_state.save(value, "WRITE_STARTING", firmware_written=None)
 
                 commit_res = client.commit_p1_windows(
                     plan["original_p1"],
@@ -407,6 +409,7 @@ def run_oneclick(
         )
     except BaseException as error:
         from connection_stop import ConnectionStop
+        from rpc_client import RpcRequestRefused
         from user_provider import CommunicationNotReady
         if isinstance(error, (ConnectionStop, CommunicationNotReady)) and not value.get("firmware_write_attempted") and not value.get("dat4_written"):
             phase = "WINDOWS_RESTART_REQUIRED" if getattr(error, "reason", None) == "WINDOWS_RESTART_REQUIRED" else "CONNECTION_STOPPED"
@@ -417,6 +420,8 @@ def run_oneclick(
             phase = "READ_REJECTED_COMPLETE"
         else:
             phase = "REVIEW_REQUIRED"
+        if value.get("firmware_written") is None and isinstance(error, RpcRequestRefused):
+            value["firmware_written"] = False
         save_failure(lambda p, **f: flow_state.save(value, p, **f), error, phase, failed_stage=value.get("phase", "PREPARING"))
         raise
 
@@ -507,7 +512,7 @@ def run_patch_p1(
             plan["candidate_p1"],
             plan["windows"],
             evidence_dir=run_dir,
-            on_progress=lambda step, d, t: emit_progress(d, t, "暂存窗口" if step == "staging" else "原子提交 p1"),
+            on_progress=lambda step, d, t: emit_progress(d, t, "暂存窗口" if step == "staging" else client.WRITING_P1),
         )
         rb_raw, rb_receipt = _stream_read_p1(client, "独立回读校验")
         if rb_receipt["sha256"] != commit_res["after_sha256"]:
@@ -555,7 +560,7 @@ def run_restore_p1(
             plan["candidate_p1"],
             plan["windows"],
             evidence_dir=run_dir,
-            on_progress=lambda step, d, t: emit_progress(d, t, "暂存还原窗口" if step == "staging" else "原子还原 p1"),
+            on_progress=lambda step, d, t: emit_progress(d, t, "暂存还原窗口" if step == "staging" else client.WRITING_P1),
         )
         rb_raw, rb_receipt = _stream_read_p1(client, "独立回读校验")
         if rb_receipt["sha256"] != commit_res["after_sha256"]:
