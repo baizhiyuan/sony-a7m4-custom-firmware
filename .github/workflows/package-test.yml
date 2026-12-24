@@ -12,8 +12,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: p1, ref: ded234cec44dc38188e07413539e4704a4e1142c }
-          - { name: all, ref: 15251ba56f1b3543d2eb53d1ea8572fff44d2fa9 }
+          - { name: main, ref: b68f5e839234b1bfb53d63eb5e622ea369b24330 }
+          - { name: win, ref: 2739a3ac9c17149916dc30fdb06566b7ff57e7c2 }
+          - { name: p1, ref: b8ac9bc9bab6c5c593e1003fdbd20a82d7b81aa0 }
     name: package-${{ matrix.name }}
     runs-on: windows-latest
     timeout-minutes: 40
