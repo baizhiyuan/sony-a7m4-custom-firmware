@@ -86,7 +86,7 @@ Sony's native `appFw.so` parser (`model_user_lut_files`) scans **different root 
 | **SD card** (`media_type == 3`) | `PRIVATE/SONY/PRO/LUT/` | Standard `.cube` 3D LUT, `LUT_3D_SIZE` must be **`17` or `33`**, max **`8 MB`**, values `[0.0, 1.0]` |
 | **CFexpress Type A** (`media_type == 9`) | `SONY/PRO/LUT/` (**no `PRIVATE` prefix**) | Same limits; ASCII alphanumeric/underscore filenames without spaces recommended |
 
-This table applies only to `.cube` files. [Custom creative look JSON files](../08-custom-lut/README.en.md) and [custom sounds](../06-custom-sounds/README.en.md) go under `PRIVATE/M4ROOT/GENERAL/` on both card types.
+This table applies only to `.cube` files. [Custom creative look JSON files](../08-custom-lut/README.en.md) and [custom sounds](../06-custom-sounds/README.en.md) can go under `PRIVATE/M4ROOT/GENERAL/` on both card types.
 
 1. Copy `.cube` files into the matching folder, insert the card, and switch to **Movie mode**.
 2. Open `MENU → Exposure/Color → Color/Tone → Manage User LUTs → Import/Edit`, choose a `User1–User16` slot, and import from the card. Imported LUTs are persisted internally under `/log/lut` (`/dev/nflasha11`, 500 MiB VFAT RW with ample room for all 16 `33³` `.cube` LUTs) and survive card swaps/formatting; deleting a slot in `Manage User LUTs` removes its files from disk immediately.

@@ -7,7 +7,7 @@
 | 限制对象 | 上限／规则 |
 | --- | --- |
 | 单个 JSON 文件 | **131,072 字节（128 KiB，含等号）**，不能是空文件；空白与来源说明等内容也占文件字节 |
-| SD 导入目录 | **256 个目录项**，非 JSON 文件和子目录也计数；不递归扫描子目录，第257项使扫描失败，不是截取前256项 |
+| SD 导入目录 | **256 个目录项**，非 JSON 文件和子目录也计数；不递归扫描子目录。v0.1.6 及更早版本：第 257 项使扫描失败，不是截取前 256 项；之后的固件最多显示 256 个滤镜，每个目录只读前 1024 项 |
 | 机内用户槽位 | **16 个滤镜**，可替换／删除；“关”单独存在，内部缓存记录数不是用户槽位数 |
 | 文件名 | 含 `.json` 最多 **63 个 UTF-8 字节**，不以点开头；扩展名不区分大小写 |
 | JSON 内 `name` | 独立的最多 **63 个 UTF-8 字节**限制；不是磁盘文件名 |
@@ -41,4 +41,4 @@
 English: this is a native camera-look JSON contract, not a renamed Cube/DCP file. Format/ABI revisions are independent of firmware labels. Conversion and measured color agreement must be evaluated separately; the camera validates structure, capabilities, native numeric constraints and runtime identity before import.
 
 
-Import limits: each extracted native JSON must be nonempty and no larger than **131,072 bytes (128 KiB), inclusive**. The designated SD directory accepts at most **256 entries**, counting non-JSON files and subdirectories; it is not recursive, and a 257th entry fails the scan rather than truncating the list. The camera has **16 user look slots**, independently of internal cache records. Filenames, including `.json`, are limited to **63 UTF-8 bytes** and must not begin with a dot; extension matching is case-insensitive. The JSON `name` field has its own separate 63-byte limit. These are byte limits, not multibyte-character counts. See the [user-facing requirements](README.en.md#file-size-and-count-requirements).
+Import limits: each extracted native JSON must be nonempty and no larger than **131,072 bytes (128 KiB), inclusive**. The designated SD directory accepts at most **256 entries**, counting non-JSON files and subdirectories; it is not recursive. On v0.1.6 and earlier a 257th entry fails the scan rather than truncating the list; later firmware lists at most 256 looks and reads the first 1,024 entries of each folder. The camera has **16 user look slots**, independently of internal cache records. Filenames, including `.json`, are limited to **63 UTF-8 bytes** and must not begin with a dot; extension matching is case-insensitive. The JSON `name` field has its own separate 63-byte limit. These are byte limits, not multibyte-character counts. See the [user-facing requirements](README.en.md#file-size-and-count-requirements).

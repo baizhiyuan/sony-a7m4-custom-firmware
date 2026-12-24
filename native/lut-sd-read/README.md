@@ -5,8 +5,10 @@
 The Custom LUT SD import list scans candidate JSON filenames before opening the
 list and reads the selected file at import. Use Left/Right to switch pages and
 Up/Down to select a file on the current page. The import directory allows up
-to 256 entries, including hidden files and subdirectories. Camera storage
-has 16 custom slots.
+to 256 entries, including hidden files and subdirectories; in v0.1.6 and
+earlier a 257th entry fails the scan. Later firmware lists at most 256 looks
+and reads the first 1,024 entries of each folder. Camera storage has 16
+custom slots.
 
 [Technical analysis](ANALYSIS.md) · [Integration](INTEGRATION.md)
 

@@ -86,7 +86,7 @@ Sony `appFw.so` 原生解析器（`model_user_lut_files`）对两种存储卡使
 | **SD 卡**（`media_type == 3`） | `PRIVATE/SONY/PRO/LUT/` | 标准 `.cube` 3D LUT，`LUT_3D_SIZE` 必须为 **`17` 或 `33`**，单文件上限 **`8 MB`**，数值范围 `[0.0, 1.0]` |
 | **CFexpress Type A 卡**（`media_type == 9`） | `SONY/PRO/LUT/`（**无 `PRIVATE` 层**） | 同上；建议文件名使用纯英文/数字/下划线且不含空格 |
 
-此表只适用于 `.cube` 文件。[自定义创意外观 JSON](../08-custom-lut/README.md) 与[自定义声音](../06-custom-sounds/README.md)在两种存储卡上都放在 `PRIVATE/M4ROOT/GENERAL/` 下。
+此表只适用于 `.cube` 文件。[自定义创意外观 JSON](../08-custom-lut/README.md) 与[自定义声音](../06-custom-sounds/README.md)在两种存储卡上都可以放在 `PRIVATE/M4ROOT/GENERAL/` 下。
 
 1. 将 `.cube` 文件放入对应目录，插卡并切换到 **视频模式（Movie）**。
 2. 打开 `MENU → 曝光/颜色 → 颜色/色调 → 管理用户 LUT → 导入/编辑`，选择 `User1–User16` 槽位与存储卡文件确认导入。导入后保存在机内 `/log/lut`（`/dev/nflasha11`，500 MiB VFAT 持久分区，充裕容纳全部 16 个 33³ `.cube` LUT），换卡或格式化存储卡不会丢失；在「管理用户 LUT」中删除槽位时会同步删除机内磁盘文件。
