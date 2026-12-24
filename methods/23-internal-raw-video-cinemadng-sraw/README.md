@@ -62,7 +62,7 @@ CP Mlog -> 2000 Hz Gyroflow v1.3 .gcsv (512 KiB 缓冲, 15 ms 限频 + VSYNC 锁
 
 ## 存储卡 / USB-C SSD 目录结构
 
-RAW 视频片段输出至存储卡或外置 SSD 根目录下的 **`SONY_RAW/`**，自动递增新建 `CDNG0001`、`CDNG0002`…，同时兼容 FAT32（8.3 短文件名 + 4 GiB 自动分卷）与 exFAT：
+RAW 视频片段输出至存储卡或外置 SSD 根目录下的 **`SONY_RAW/`**，自动递增新建 `CDNG0001`、`CDNG0002`…，同时兼容 FAT32（8.3 短文件名）与 exFAT。`.SRAW` 自动分卷：存储卡和 FAT32 SSD 每卷约 3.7 GiB，exFAT SSD 每卷最多 64 GiB：
 
 ```text
 X:/SONY_RAW/
@@ -73,7 +73,7 @@ X:/SONY_RAW/
 │  ├─ C0001.WAV               # 同步 48 kHz 16-bit 立体声 BWF WAV 音频
 │  └─ C0001.gcsv              # 2000 Hz 硬件陀螺仪数据 (Gyroflow v1.3, FAT32 下为 .GCV)
 └─ CDNG0002/                  # RDC6 .SRAW v3 模式示例
-   ├─ C0002.SRAW              # .SRAW v3 主卷 (FAT32 超 4 GiB 自动分卷 C0002_01.SRAW / .SRW)
+   ├─ C0002.SRAW              # .SRAW v3 主卷 (后续分卷 C0002_01.SRAW … C0002_99.SRAW、C0002_100.SRAW …；FAT32 下为 .SRW，最多到 _99)
    ├─ C0002.WAV               # 同步 48 kHz 16-bit 立体声 BWF WAV 音频
    └─ C0002.gcsv              # 2000 Hz 伴生陀螺仪侧车 (同时内嵌 FRM3 陀螺仪数据)
 ```

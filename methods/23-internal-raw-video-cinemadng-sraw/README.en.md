@@ -62,7 +62,7 @@ or batch-transcode .SRAW to 12/16-bit CinemaDNG via sraw_to_cdng.py"]
 
 ## Media Directory Layout
 
-RAW clips are written under **`SONY_RAW/`** at the card or USB SSD root, auto-incrementing clip folders (`CDNG0001`, `CDNG0002`, ...) with full compatibility across both FAT32 (8.3 names + automatic 4 GiB multi-part splitting) and exFAT:
+RAW clips are written under **`SONY_RAW/`** at the card or USB SSD root, auto-incrementing clip folders (`CDNG0001`, `CDNG0002`, ...) with full compatibility across both FAT32 (8.3 names) and exFAT. `.SRAW` clips are split automatically: about 3.7 GiB per part on memory cards and FAT32 SSDs, up to 64 GiB on exFAT SSDs:
 
 ```text
 X:/SONY_RAW/
@@ -73,7 +73,7 @@ X:/SONY_RAW/
 │  ├─ C0001.WAV               # Synced 48 kHz 16-bit stereo BWF WAV audio
 │  └─ C0001.gcsv              # 2000 Hz Gyroflow v1.3 IMU log (.GCV on FAT32)
 └─ CDNG0002/                  # RDC6 .SRAW v3 clip
-   ├─ C0002.SRAW              # .SRAW v3 roll (FAT32 auto-splits C0002_01.SRAW / .SRW)
+   ├─ C0002.SRAW              # .SRAW v3 roll (next parts C0002_01.SRAW ... C0002_99.SRAW, C0002_100.SRAW ...; on FAT32 .SRW, up to _99)
    ├─ C0002.WAV               # Synced 48 kHz 16-bit stereo BWF WAV audio
    └─ C0002.gcsv              # 2000 Hz companion gyro sidecar (plus inline FRM3 gyro)
 ```

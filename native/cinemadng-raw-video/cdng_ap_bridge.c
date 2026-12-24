@@ -1725,13 +1725,22 @@ static int cdng_format_frame_path(char out[64], uint8_t slot, uint32_t clip_idx,
 
 /* 8.3-safe .SRAW v3 basename & path formatters:
  *   part 0 -> "X:/SONY_RAW/CDNG0001/C0001.SRAW"
- *   part k -> "X:/SONY_RAW/CDNG0001/C0001_01.SRAW", "C0001_02.SRAW", ...
+ *   part k -> "X:/SONY_RAW/CDNG0001/C0001_01.SRAW", ... "C0001_99.SRAW", "C0001_100.SRAW", ...
  *   companion WAV / gcsv -> "X:/SONY_RAW/CDNG0001/C0001.WAV", "C0001.gcsv" (or .GCV on FAT32) */
 static void cdng_format_sraw_stem(char out[12], uint32_t clip_idx) {
     uint32_t n = (clip_idx % 9999u) + 1u;
     out[0] = 'C';
     (void)cdng_fmt_dec(out + 1u, n, 4u);
     out[5] = '\0';
+}
+
+/* "_01".."_99", then "_100".."_999". The name must never repeat: a new part is opened with TRUNC and
+ * would wipe the older one. Returns 0 when no name is left; opening then fails and recording stops.
+ * FAT32 volumes accept 8.3 names only, so there this already happens after "_99". */
+static uint32_t cdng_fmt_sraw_part(char *out, uint32_t part_idx) {
+    if (part_idx > 999u) return 0u;
+    out[0] = '_';
+    return 1u + cdng_fmt_dec(out + 1u, part_idx, (part_idx < 100u) ? 2u : 3u);
 }
 
 static int cdng_format_sraw_path(char out[64], uint8_t slot, uint32_t clip_idx, uint32_t part_idx) {
@@ -1741,8 +1750,9 @@ static int cdng_format_sraw_path(char out[64], uint8_t slot, uint32_t clip_idx, 
     cdng_format_sraw_stem(out + p, clip_idx);
     p += 5u;
     if (part_idx > 0u) {
-        out[p++] = '_';
-        p += cdng_fmt_dec(out + p, part_idx % 100u, 2u);
+        uint32_t n = cdng_fmt_sraw_part(out + p, part_idx);
+        if (n == 0u) return 0;
+        p += n;
     }
     p += cdng_fmt_str(out + p, ".SRAW", 6u);
     out[p] = '\0';
@@ -5468,12 +5478,7 @@ static void cdng_rb_format_sraw_basename(char out[16], uint32_t clip_idx, uint32
     cdng_format_sraw_stem(stem, clip_idx);
     uint32_t p = 0u;
     for (uint32_t i = 0u; stem[i]; i++) out[p++] = stem[i];
-    if (part_idx > 0u) {
-        uint32_t pt = part_idx % 100u;
-        out[p++] = '_';
-        out[p++] = (char)('0' + (pt / 10u) % 10u);
-        out[p++] = (char)('0' + (pt % 10u));
-    }
+    if (part_idx > 0u) p += cdng_fmt_sraw_part(out + p, part_idx);
     out[p++] = '.'; out[p++] = 'S'; out[p++] = 'R'; out[p++] = 'A'; out[p++] = 'W';
     out[p] = '\0';
 }

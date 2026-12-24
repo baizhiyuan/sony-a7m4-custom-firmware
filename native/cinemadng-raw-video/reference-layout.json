@@ -20,7 +20,7 @@
       },
       "2": {
         "name": "RDC6 (SRAW)",
-        "format": "Native Sony HW RDC6 compressed .SRAW v3 container (1 B/px, FAT32 3.8 GiB self-contained roll splitting)",
+        "format": "Native Sony HW RDC6 compressed .SRAW v3 container (1 B/px, self-contained parts of 3,800 MiB on memory cards and FAT32 SSDs, up to 64 GiB on exFAT SSDs)",
         "supported_resolutions": [
           "2.3K 16:9 (2334x1314)",
           "3.5K OG 3:2 (3504x2336)",
