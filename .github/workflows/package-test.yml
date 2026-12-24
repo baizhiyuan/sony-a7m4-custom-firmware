@@ -1,35 +1,88 @@
-# Temporary: why does the finished tool show no window on a small screen?
-name: small screen probe (temporary)
+# Temporary: build the finished Windows tool, run the project's own package checks and photograph the real window.
+# No camera. The built package is not uploaded.
+name: package test (temporary)
 on:
   push:
     branches: [tmp/package-test]
 permissions:
   contents: read
 jobs:
-  probe:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: main, ref: d6d8d1c4f067d039a69ec7a38395cd999bfba93d }
+          - { name: win, ref: ac4c51b956d9a6995782beaacd615827528fee59 }
+    name: package-${{ matrix.name }}
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     defaults:
       run:
         shell: pwsh
-        working-directory: no-fastboot-install/software
+        working-directory: src/no-fastboot-install/software
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: { path: probe, persist-credentials: false }
+        with: { path: here, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: { path: src, ref: d1d062efa6a6fbd399c8842480124bf8146b9695, persist-credentials: false }
+        with: { path: src, ref: '${{ matrix.ref }}', persist-credentials: false }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with: { python-version: '3.12' }
+        with:
+          python-version: '3.12'
+      - name: Long temporary path
+        run: |
+          New-Item -ItemType Directory -Force $env:RUNNER_TEMP\t, $env:RUNNER_TEMP\report | Out-Null
+          "TEMP=$env:RUNNER_TEMP\t" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP\t" >> $env:GITHUB_ENV
+      - name: Fetch the pinned parts
+        run: python -I -B -X utf8 prepare_assets.py --download --cache $env:RUNNER_TEMP\m4cache --output $env:RUNNER_TEMP\m4assets
       - name: Build
-        working-directory: src/no-fastboot-install/software
+        run: python -I -B -X utf8 build.py --assets $env:RUNNER_TEMP\m4assets --output $env:RUNNER_TEMP\m4build
+      - name: Real window at five screen sizes
+        continue-on-error: true
         run: |
-          python -I -B -X utf8 prepare_assets.py --download --cache $env:RUNNER_TEMP\m4cache --output $env:RUNNER_TEMP\m4assets
-          python -I -B -X utf8 build.py --assets $env:RUNNER_TEMP\m4assets --output $env:RUNNER_TEMP\m4build
-      - name: Probe
-        working-directory: probe
-        run: |
-          foreach ($size in '1366x768','1920x1080') {
-            $w,$h = $size -split 'x'; Set-DisplayResolution -Width $w -Height $h -Force; Start-Sleep 2
-            "=== shipped Python at $size"; & $env:RUNNER_TEMP\m4build\runtime\python\python.exe -I -B -X utf8 probe.py $env:RUNNER_TEMP\m4build 2>&1 | Out-String
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Photo($name) {
+            $b = Get-CimInstance Win32_VideoController | Select-Object -First 1
+            $cw = [int]$b.CurrentHorizontalResolution; $ch = [int]$b.CurrentVerticalResolution
+            $bmp = New-Object System.Drawing.Bitmap $cw, $ch
+            $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+            $bmp.Save("$env:RUNNER_TEMP\report\$name.png"); $g.Dispose(); $bmp.Dispose(); "$name -> screen $cw x $ch"
           }
-          "=== Python 3.12 of the test machine"; python -I -B -X utf8 probe.py $env:RUNNER_TEMP\m4build 2>&1 | Out-String
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          foreach ($size in '1280x720','1366x768','1600x900','1920x1080','2560x1440') {
+            $w,$h = $size -split 'x'
+            try { Set-DisplayResolution -Width $w -Height $h -Force -ErrorAction Stop | Out-Null } catch { "resolution $size : $_" }
+            Start-Sleep 3
+            $exe = Get-Item "$env:RUNNER_TEMP\m4build\M4*.exe"
+            Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName
+            Start-Sleep 14
+            Photo "start-$size"
+            Get-Process pythonw, 'M4*' -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep 2
+            $p = Start-Process -PassThru -NoNewWindow -FilePath "$env:RUNNER_TEMP\m4build\runtime\python\python.exe" -ArgumentList '-I','-B','-X','utf8',"$env:GITHUB_WORKSPACE\here\photo.py","$env:RUNNER_TEMP\m4build" -RedirectStandardOutput "$env:RUNNER_TEMP\report\log-$size.txt" -RedirectStandardError "$env:RUNNER_TEMP\report\log-$size.err.txt"
+            Start-Sleep 12
+            Photo "log-$size"
+            $p | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+            Get-Content "$env:RUNNER_TEMP\report\log-$size.txt", "$env:RUNNER_TEMP\report\log-$size.err.txt"
+          }
+      - name: Package checks
+        continue-on-error: true
+        run: python -I -B -X utf8 tests/run_offline.py --package $env:RUNNER_TEMP\m4build --timeout 900 --report $env:RUNNER_TEMP\report\package.json --junit $env:RUNNER_TEMP\report\package.xml
+      - name: The window check notices the mistake of our earlier version
+        if: matrix.name == 'win'
+        continue-on-error: true
+        run: |
+          Copy-Item -Recurse $env:RUNNER_TEMP\m4build $env:RUNNER_TEMP\m4bad
+          $f = "$env:RUNNER_TEMP\m4bad\app\ui\simple_app.py"
+          $s = [IO.File]::ReadAllText($f); $n = $s.Replace("part.getint(part.cget('pady'))", "part.cget('pady')")
+          if ($n -eq $s) { throw 'nothing replaced' }
+          [IO.File]::WriteAllText($f, $n)
+          & $env:RUNNER_TEMP\m4bad\runtime\python\python.exe -I -B -X utf8 tests\test_reuse_ui.py --package $env:RUNNER_TEMP\m4bad 2>&1 | Out-String
+          "exit code with the mistake: $LASTEXITCODE"
+          $global:LASTEXITCODE = 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        if: always()
+        with:
+          name: report-${{ matrix.name }}
+          path: ${{ runner.temp }}/report
