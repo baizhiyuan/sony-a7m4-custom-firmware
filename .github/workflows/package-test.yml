@@ -13,7 +13,9 @@ jobs:
       matrix:
         include:
           - { name: main, ref: d6d8d1c4f067d039a69ec7a38395cd999bfba93d }
-          - { name: win, ref: ac4c51b956d9a6995782beaacd615827528fee59 }
+          - { name: win, ref: 1e22a9dec7bb4cace3903444c4274f1a4daca9bc }
+          - { name: p1, ref: 89fb5d1a619b31522545adeac7460cc8a608ce01 }
+          - { name: all, ref: 9fa86483ddbf85795e65c25cc36230f48fa7fe43 }
     name: package-${{ matrix.name }}
     runs-on: windows-latest
     timeout-minutes: 40
@@ -56,15 +58,18 @@ jobs:
             Start-Sleep 3
             $exe = Get-Item "$env:RUNNER_TEMP\m4build\M4*.exe"
             Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName
-            Start-Sleep 14
+            Start-Sleep $(if ($size -eq '1280x720') { 30 } else { 14 })
             Photo "start-$size"
             Get-Process pythonw, 'M4*' -ErrorAction SilentlyContinue | Stop-Process -Force
             Start-Sleep 2
-            $p = Start-Process -PassThru -NoNewWindow -FilePath "$env:RUNNER_TEMP\m4build\runtime\python\python.exe" -ArgumentList '-I','-B','-X','utf8',"$env:GITHUB_WORKSPACE\here\photo.py","$env:RUNNER_TEMP\m4build" -RedirectStandardOutput "$env:RUNNER_TEMP\report\log-$size.txt" -RedirectStandardError "$env:RUNNER_TEMP\report\log-$size.err.txt"
-            Start-Sleep 12
-            Photo "log-$size"
-            $p | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
-            Get-Content "$env:RUNNER_TEMP\report\log-$size.txt", "$env:RUNNER_TEMP\report\log-$size.err.txt"
+            foreach ($scene in 'log','p1') {
+              $o = "$env:RUNNER_TEMP\report\$scene-$size"
+              $p = Start-Process -PassThru -NoNewWindow -FilePath "$env:RUNNER_TEMP\m4build\runtime\python\python.exe" -ArgumentList '-I','-B','-X','utf8',"$env:GITHUB_WORKSPACE\here\photo.py","$env:RUNNER_TEMP\m4build",$scene -RedirectStandardOutput "$o.txt" -RedirectStandardError "$o.err.txt"
+              Start-Sleep 11
+              Photo "$scene-$size"
+              $p | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+              Get-Content "$o.txt", "$o.err.txt"
+            }
           }
       - name: Package checks
         continue-on-error: true
