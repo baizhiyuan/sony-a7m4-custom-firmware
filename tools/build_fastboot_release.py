@@ -26,8 +26,10 @@ def build(output):
         files[name] = (ROOT / name).read_bytes()
     for entry in ENTRIES:
         name = entry + '.bat'
-        files['advanced/' + name] = (ROOT / 'advanced' / name).read_bytes()
-        files[name] = ('@echo off\r\ncall "%~dp0advanced\\' + name + '"\r\nexit /b %errorlevel%\r\n').encode('utf-8')
+        command = (ROOT / 'advanced' / name).read_bytes()
+        files['advanced/' + name] = command
+        # Same command, one folder up. No Chinese file name in it: cmd.exe reads the file in the code page of the console, not as UTF-8.
+        files[name] = command.replace(b'%~dp0', b'%~dp0advanced\\')
     for path in (ROOT / 'fastboot').rglob('*'):
         if path.is_file() and '__pycache__' not in path.parts:
             files[path.relative_to(ROOT).as_posix()] = path.read_bytes()
