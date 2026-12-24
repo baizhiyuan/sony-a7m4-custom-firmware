@@ -19,6 +19,7 @@ The source suites exercise the actual checkout modules:
 | normal-identity | Fake devices, advertised language selection, bounded retries, body mismatch and handle disposal |
 | connection-stop | Pre-read stop classification, StageBind restart gating, library mismatch diagnostics and rejection of claimed/read/write-started recovery |
 | reader-cleanup | Actual reader protocol with inert frames: failed-worker cleanup, bounded missing-cleanup wait, identity mismatches, saved proof and pre-write recovery |
+| window-layout | The real window without a camera, as on screens from 1280x720 to 4K: every button, the progress bar and the log can be seen. Skipped outside Windows and where no window can be opened |
 | operation-session | Session records, preserved history, invalid identifiers and actual child-process inheritance |
 | state-io | UTF-8/BOM, atomic publication, sharing-error retry deadlines, failed-write preservation and real Windows sharing |
 | runner | Failed/missing worker records, timeouts, report semantics, real preflight/copy on inert current-layout fixtures, and mocked package dispatch |
