@@ -36,6 +36,23 @@ def test_recovery_archive_has_importable_source_and_exact_profile(tmp_path):
     assert result.returncode == 0, result.stderr
 
 
+def test_archive_that_can_write_partitions_also_ships_the_restore_entry(tmp_path):
+    output = tmp_path / 'release.zip'
+    build(output)
+    with zipfile.ZipFile(output) as archive:
+        launchers = {name.split('/')[-1]: archive.read(name).decode('utf-8') for name in archive.namelist()
+                     if name.startswith('A7M4-Fastboot/advanced/') and name.endswith('.bat')}
+        root = {name.split('/')[-1] for name in archive.namelist() if name.count('/') == 1}
+        guide = archive.read('A7M4-Fastboot/fastboot/README.md').decode('utf-8')
+    writers = [name for name, text in launchers.items()
+               if '--action set_version' in text or '--action unlock' in text]
+    restore = [name for name, text in launchers.items() if text.count('--action restore\r\n')
+               or text.count('--action restore\n')]
+    assert writers and restore == ['恢复已备份的分区.bat']
+    assert restore[0] in root and restore[0] in guide
+    assert 'maintain --action restore --already-fastboot' in guide
+
+
 @pytest.mark.skipif(os.name != 'nt', reason='Windows BAT entry points')
 @pytest.mark.parametrize('name,expected', [('一键救砖_从SD卡恢复.bat', []),
                                           ('只检查fastboot连接.bat', ['--check-connection'])])
