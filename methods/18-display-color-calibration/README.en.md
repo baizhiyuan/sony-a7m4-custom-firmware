@@ -56,6 +56,7 @@ Signed 11-bit Q9, column-major composition with Sony matrix"]
 3. **Workbench Controls**:
    - **Top bar**: `< Cal` (save & exit) | `On/Off` (master toggle) | `Preset ▼` (built-in presets) | `Hold to Compare` (instant original-color bypass for A/B comparison).
    - **Sliders**: Adjust **Temperature, Tint, Saturation, Brightness, Contrast, and R/G/B gains** with immediate hardware update and zero flicker.
+   - **Live View**: when opened from the shooting screen, Sony's shutter speed, aperture and ISO row is hidden and comes back on leaving.
    - **Dual input**: Tap parameters or drag sliders on the touchscreen, or use the D-pad and control dials for fine stepping.
    - **Persistence**: Exit via `< Cal` or half-press shutter; changes save atomically to `/setting/dcal.bin` and automatically reapply after cold battery-pull boot or sleep/STR wake.
 
@@ -88,6 +89,7 @@ python native/display-color-calibration/dcal_calibrate.py inspect output/dcal.bi
 
 - **Offline verification**: All three CP VPH P1 hooks (BGR gain, column-major `MTX2`, 49-pt 3-ch Gamma, and EVF `L=2` bypass), 712-byte `'DCL2'` CRC32 codec, event-driven AP boot/STR reapply (zero idle `CMD 0x4000` traffic), dual-ASLR `libObj.so` in-place trampolines with `0x0F3BAC`/`0x0F3D10` handshake, and workbench UI state transitions are verified via Unicorn emulation and `pytest`.
 - **On-camera verification (ILCE-7M4 unified main `6.19`)**: Confirmed on hardware for Setup Menu `MID 0x42c`, localized Chinese/English UI, playback-photo workbench touch + dial control, hold-to-compare bypass, live Temperature/Tint/Saturation/Brightness/Contrast/RGB adjustments, cold battery-pull boot and STR-wake automatic reapply without hang, and untouched factory EVF color.
+- **Not yet verified on a camera**: hiding and restoring the shutter speed, aperture and ISO row in Live View has only been tested offline.
 - **Limitations**:
   - Calibrates the rear LCD preview/playback display only; captured photos/videos and EVF output are completely unaffected.
   - Because VPH P1 operates post-blend, extreme calibration settings tint both the image and white OSD overlays uniformly.
