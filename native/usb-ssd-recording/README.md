@@ -40,4 +40,6 @@ python native/usb-ssd-recording/build_usb_ssd_ap_uxc.py `
   --zig           zig
 ```
 
+`build_usb_ssd_ap_uxc.py` stops if it does not find the movie start/stop callback of the input `appFw.so` at a known address. Without that callback the SSD switch and target slot would not be locked during recording. For a new baseline, add the callback and its four call sites to `known_sets`; `--allow-no-recording-lock` builds without the lock and is for experiments only.
+
 Launch `/usr/ssh/usb_ssd_daemon daemon >/tmp_wbshd/usb_ssd_daemon.log 2>&1 &` from your `nflasha15` startup launcher right after `/tmp_wbshd` mounts. No Sony firmware binaries are bundled in this repository.
