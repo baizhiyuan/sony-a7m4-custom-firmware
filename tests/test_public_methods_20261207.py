@@ -20,10 +20,11 @@ def _load_rename_uxc():
     return mod
 
 
-def _build_synthetic_uxc(first_sid: int, strings: list[str | None]) -> bytes:
+def _build_synthetic_uxc(first_sid: int, strings: list[str | None], magic: bytes = b"uxc\x07") -> bytes:
+    """Common UXC bank with the header that Sony writes for even and odd string counts."""
     count = len(strings)
     base = (16 + 2 * count + 3) & ~3
-    header = bytearray(b"UXC\x00" + bytes(8) + struct.pack("<I", count * 0x1001))
+    header = bytearray(magic + struct.pack("<IHHI", 0, 8, first_sid >> 13 & 0x7FF, ((count + 1) // 2) << 13 | count))
     header.extend(b"\xff\xff" * count)
     header.extend(bytes(base - len(header)))
     body = bytearray()
@@ -39,7 +40,8 @@ def _build_synthetic_uxc(first_sid: int, strings: list[str | None]) -> bytes:
     return bytes(header + body)
 
 
-def test_rename_uxc_preserves_all_other_strings_and_all_34_languages(tmp_path):
+@pytest.mark.parametrize("magic", [b"uxc\x07", b"UXC\x00"])
+def test_rename_uxc_preserves_all_other_strings_and_all_34_languages(tmp_path, magic):
     mod = _load_rename_uxc()
     names = mod.load_names()
     assert len(names) == 34
@@ -47,7 +49,7 @@ def test_rename_uxc_preserves_all_other_strings_and_all_34_languages(tmp_path):
     assert names["english"] == "Custom Creative Look"
 
     # Synthetic common UXC containing 0x0204E85E and adjacent strings
-    common_raw = _build_synthetic_uxc(0x0204E85D, ["Before", "Custom LUTs", None, "After"])
+    common_raw = _build_synthetic_uxc(0x0204E85D, ["Before", "Custom LUTs", None, "After"], magic)
     common_out = mod.replace_uxc_string(common_raw, mod.COMMON_TITLE_ID, names["english"])
     assert len(common_out) >= len(common_raw)
     parsed = mod.parse_uxc_strings(common_out)
@@ -62,7 +64,7 @@ def test_rename_uxc_preserves_all_other_strings_and_all_34_languages(tmp_path):
     dst_dir = tmp_path / "out"
     src_dir.mkdir()
     (src_dir / "string_english.uxc").write_bytes(common_raw)
-    hv_raw = _build_synthetic_uxc(0x0200AB74, ["Other", "\ue662自定义LUTS", "Tail"])
+    hv_raw = _build_synthetic_uxc(0x0200AB74, ["Other", "\ue662自定义LUTS", "Tail"], magic)
     (src_dir / "string_simplifiedchinese_horizontal.uxc").write_bytes(hv_raw)
     (src_dir / "string_simplifiedchinese_vertical.uxc").write_bytes(hv_raw)
 
@@ -72,6 +74,46 @@ def test_rename_uxc_preserves_all_other_strings_and_all_34_languages(tmp_path):
     assert hv_parsed[mod.HV_TITLE_ID] == "\ue662自定义创意外观"
     assert hv_parsed[0x0200AB74] == "Other"
     assert hv_parsed[0x0200AB76] == "Tail"
+
+
+@pytest.mark.parametrize("other", [None, "f", "g", "func_j"])
+def test_rename_uxc_reports_a_folder_without_banks_to_rename(tmp_path, capsys, other):
+    mod = _load_rename_uxc()
+    if other:
+        (tmp_path / "in").mkdir()
+        (tmp_path / "in" / f"string_english_{other}.uxc").write_bytes(b"not used")
+    with pytest.raises(SystemExit) as stop:
+        mod.main(["--input-dir", str(tmp_path / "in"), "--output-dir", str(tmp_path / "out")])
+    assert stop.value.code == 2
+    assert "string_<language>" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+def test_rename_uxc_writes_nothing_and_names_the_file_if_a_bank_has_no_title(tmp_path):
+    mod = _load_rename_uxc()
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in/string_arabic.uxc").write_bytes(_build_synthetic_uxc(0x0204E85D, ["Before", "Custom LUTs"]))
+    (tmp_path / "in/string_english.uxc").write_bytes(_build_synthetic_uxc(0x0204E85D, ["Before"]))
+    with pytest.raises(ValueError, match="string_english.uxc: .*0x204e85e"):
+        mod.rename_directory(tmp_path / "in", tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def test_rename_uxc_refuses_a_header_with_the_wrong_table_length():
+    mod = _load_rename_uxc()
+    raw = bytearray(_build_synthetic_uxc(0x0204E85D, ["Before", "Custom LUTs", "After", "Last"]))
+    struct.pack_into("<I", raw, 12, 3 << 13 | 4)
+    with pytest.raises(ValueError, match="count field"):
+        mod.replace_uxc_string(bytes(raw), mod.COMMON_TITLE_ID, "Custom Creative Look")
+
+
+def test_rename_uxc_refuses_a_title_that_moves_the_last_string_beyond_16_bits():
+    mod = _load_rename_uxc()
+    raw = _build_synthetic_uxc(mod.COMMON_TITLE_ID, ["LUT", "x" * (4 * 0xFFFC - 5), "Last"])
+    assert struct.unpack_from("<H", raw, 20)[0] == 0xFFFE  # 0xFFFF means "no string"
+    assert mod.parse_uxc_strings(mod.replace_uxc_string(raw, mod.COMMON_TITLE_ID, "New"))[mod.COMMON_TITLE_ID] == "New"
+    with pytest.raises(OverflowError):
+        mod.replace_uxc_string(raw, mod.COMMON_TITLE_ID, "Longer")
 
 
 def test_bodydata_verifykey_defaults_and_pair_check():

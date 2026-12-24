@@ -194,12 +194,12 @@ def test_og_uxc_extends_all_languages_and_preserves_existing(tmp_path: Path):
     out_dir = tmp_path / "out"
     in_dir.mkdir()
     (in_dir / "string_english.uxc").write_bytes(raw)
-    (in_dir / "string_english_f.uxc").write_bytes(b"ignored")
+    for other in ("f", "g", "func_j", "horizontal", "vertical"):
+        (in_dir / f"string_english_{other}.uxc").write_bytes(b"ignored")
     report = tmp_path / "report.json"
     rc = mod.main(["--input-dir", str(in_dir), "--output-dir", str(out_dir), "--report", str(report)])
     assert rc == 0
-    assert (out_dir / "string_english.uxc").exists()
-    assert not (out_dir / "string_english_f.uxc").exists()
+    assert [p.name for p in out_dir.iterdir()] == ["string_english.uxc"]
     rep = json.loads(report.read_text("utf-8"))
     assert rep["count"] == 1
     assert rep["files"][0]["start_rid"] == "0x204e890"
@@ -246,6 +246,16 @@ def test_ff_menu_uxc_roundtrip_and_idempotency(flags: int, count: int, threshold
     assert rc == 0
     rep = json.loads(report.read_text("utf-8"))
     assert rep["count"] == 1
+
+
+@pytest.mark.parametrize("script", [OG_DIR / "build_og_uxc.py", FF_DIR / "build_ff_menu_uxc.py"], ids=["open-gate", "ff"])
+def test_language_builders_report_a_folder_without_language_files(script: Path, tmp_path: Path, capsys):
+    mod = _load_module(script.stem, script)
+    with pytest.raises(SystemExit) as stop:
+        mod.main(["--input-dir", str(tmp_path / "wrong"), "--output-dir", str(tmp_path / "out")])
+    assert stop.value.code == 2
+    assert "--input-dir" in capsys.readouterr().err.splitlines()[-1]
+    assert not (tmp_path / "out").exists()
 
 
 def test_open_gate_manifest_designs_and_builders():
