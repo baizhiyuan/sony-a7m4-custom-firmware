@@ -6761,22 +6761,25 @@ static void *cdng_writer_thread(void *arg) {
     }
 
     int aborted = (__atomic_load_n(&cdng_wring_abort, __ATOMIC_ACQUIRE) != 0u) ? 1 : 0;
+    int media_gone = 0;
     if (sraw_mode) {
         if (rb_active && cdng_rb_ctx) {
             int rb_disconn = (cdng_rb_ctx->hw_disconn || cdng_rb_hw_disconnected(cdng_rb_ctx)) ? 1 : 0;
             int tail_g_ok  = (!rb_disconn && (!aborted || cdng_rb_ctx->enospc_stop)) ? 1 : 0;
             cdng_rb_part_finish(cdng_rb_ctx, &sw, slot, tail_g_ok, rb_submit_tail);
             cdng_rb_close_dev(cdng_rb_ctx);
-            if (rb_disconn) aborted = 1;
+            if (rb_disconn) aborted = media_gone = 1;
             else if (cdng_rb_ctx->enospc_stop) aborted = 0; /* finalize WAV/gcsv cleanly on ENOSPC! */
             __atomic_store_n(&cdng_route_b_active, 0u, __ATOMIC_RELEASE);
         } else {
             cdng_sraw_part_finish(&sw, slot, aborted ? 0 : 1);
         }
     }
-    int gyro_abort = (aborted || __atomic_load_n(&cdng_frames_written, __ATOMIC_ACQUIRE) == 0u) ? 1 : 0;
-    cdng_audio_writer_drain(&aw, &actx, 1, aborted);
-    cdng_gyro_writer_drain(&gw, &gctx, 1, gyro_abort);
+    if (!cdng_slot_drive(slot) || cdng_usb_ssd_ejected_for_slot(slot)) media_gone = 1;
+    int no_frames = (__atomic_load_n(&cdng_frames_written, __ATOMIC_ACQUIRE) == 0u) ? 1 : 0;
+    /* Finish the WAV after a full card, a write error or a power-off too: its header still says "0 bytes". */
+    cdng_audio_writer_drain(&aw, &actx, 1, (media_gone || no_frames) ? 1 : 0);
+    cdng_gyro_writer_drain(&gw, &gctx, 1, (aborted || no_frames) ? 1 : 0);
     return 0;
 }
 
