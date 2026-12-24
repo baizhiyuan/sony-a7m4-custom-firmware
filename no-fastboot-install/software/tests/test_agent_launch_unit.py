@@ -46,6 +46,10 @@ class Fixture {
                 if report.is_file(): actual=report.read_text('utf-8')
                 if actual: break
                 time.sleep(0.05)
+            # The child has written its result but may still be running, and Windows does not delete a running program.
+            while time.monotonic()<deadline:
+                try: exe.unlink();break
+                except PermissionError: time.sleep(0.05)
             self.assertEqual(actual,'independent|中文 environment')
 
 
