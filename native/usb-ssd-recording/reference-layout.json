@@ -108,7 +108,9 @@
       "native/exposure-waveform-v2/wfm2_ap_hooks.S",
       "native/high-speed-burst/hsb_menu_hooks.c",
       "native/cinemadng-raw-video/cdng_menu_hooks.c",
-      "native/cinemadng-raw-video/cdng_menu_hooks.S"
+      "native/cinemadng-raw-video/cdng_menu_hooks.S",
+      "native/custom-lut/page-events/look_page_events.c",
+      "native/custom-lut/page-events/look_page_events.S"
     ],
     "builder": "native/usb-ssd-recording/build_usb_ssd_ap_uxc.py",
     "phdr_slots": "PH[28] RX @ 0x09400000 (off 0x05fc0000), PH[29] RW @ 0x09420000 (off 0x05fe0000)",
@@ -160,7 +162,13 @@
     },
     "cohosted_method20_manifest": "native/exposure-waveform-v2/reference-layout.json",
     "cohosted_method22_manifest": "native/high-speed-burst/reference-layout.json",
-    "cohosted_method23_manifest": "native/cinemadng-raw-video/reference-layout.json"
+    "cohosted_method23_manifest": "native/cinemadng-raw-video/reference-layout.json",
+    "custom_look_page_events": {
+      "input_hook": "0x01f05b4c (uxtb w3, w0 -> b look_page_input_hook, continues at 0x01f05b50)",
+      "notice_hook": "0x01f05d58 (uxtb w0, w0 -> b look_page_notice_hook, continues at 0x01f05d5c)",
+      "page_0xd9": "0x01aac9d4",
+      "page_0xda": "0x01aad05c"
+    }
   },
   "verification": {
     "offline_emulation": "Stage 1A mock-root state machine, 8-gate 54-struct uas.ko ABI audit, Stage 1B Unicorn ARM64 (zero-copy 1 MiB UASP AIO, UPIN 0x80200 pinned-wring sliding-window QD=24..28, hot-unplug -ENODEV, LBA overlap coherency), and Stage 1C 2x-ASLR Unicorn ARM64 (Methods 19/20/22/23 menus & interlocks) verified.",

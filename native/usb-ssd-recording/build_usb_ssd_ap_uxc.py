@@ -42,6 +42,7 @@ HERE = Path(__file__).resolve().parent
 WFM2_DIR = HERE.parent / "exposure-waveform-v2"
 HSB_DIR = HERE.parent / "high-speed-burst"
 CDNG_DIR = HERE.parent / "cinemadng-raw-video"
+PAGE_EVENTS_DIR = HERE.parent / "custom-lut" / "page-events"
 
 RX_VA, RX_OFF, RX_MAX = 0x09400000, 0x05FC0000, 0x20000
 RW_VA, RW_OFF, RW_MAX = 0x09420000, 0x05FE0000, 0x40000
@@ -790,6 +791,11 @@ def compile_stage1c_module(zig_exe: str, work_dir: Path, chain_targets: dict[str
         "stock_leaf_00ad_addr": 0x0597A3D0,
         "stock_leaf_00ae_addr": 0x059770A0,
         "stock_leaf_00af_addr": 0x05915F88,
+        # Method 08 custom look pages: events they do not use go to the event functions of Sony's pages
+        "stock_look_page_event": 0x01AAC9D4,
+        "stock_look_edit_page_event": 0x01AAD05C,
+        "look_page_input_cont": 0x01F05B50,
+        "look_page_notice_cont": 0x01F05D5C,
         **chain_targets,
     }
 
@@ -821,6 +827,8 @@ def compile_stage1c_module(zig_exe: str, work_dir: Path, chain_targets: dict[str
         (HSB_DIR / "hsb_menu_hooks.c", "hsb_menu_hooks.c", COMPILE_FLAGS, HSB_DIR),
         (CDNG_DIR / "cdng_menu_hooks.c", "cdng_menu_hooks.c", COMPILE_FLAGS, CDNG_DIR),
         (CDNG_DIR / "cdng_menu_hooks.S", "cdng_menu_hooks.S", COMPILE_FLAGS, CDNG_DIR),
+        (PAGE_EVENTS_DIR / "look_page_events.c", "look_page_events.c", COMPILE_FLAGS, PAGE_EVENTS_DIR),
+        (PAGE_EVENTS_DIR / "look_page_events.S", "look_page_events.S", COMPILE_FLAGS, PAGE_EVENTS_DIR),
     ]
     obj_paths = []
     for src_path, src_name, cflags, inc_dir in compile_units:
@@ -871,6 +879,7 @@ def compile_stage1c_module(zig_exe: str, work_dir: Path, chain_targets: dict[str
         "cdng_leaf_0022_disabled", "cdng_sub_0023_disabled", "cdng_sub_004b_disabled",
         "cdng_leaf_00ac_disabled", "cdng_leaf_00ad_disabled", "cdng_leaf_00ae_disabled",
         "cdng_leaf_00af_disabled",
+        "look_page_input_hook", "look_page_notice_hook",
     ]
     cmd = [
         zig_exe, "cc", *LINK_FLAGS,
@@ -1309,6 +1318,8 @@ def patch_appfw(
         (0x01C0EC18, "01600091", "cdng_submenu_disabled_caution_hook", False),
         (0x0272E738, "fd7bb7a9", "cdng_rec_start_272e738_hook", False),
         (0x02188468, "002845b9", "cdng_lcd_rec_stby_hook", False),
+        (0x01F05B4C, "031c0053", "look_page_input_hook", False),
+        (0x01F05D58, "001c0053", "look_page_notice_hook", False),
     ]
     for pc, exp_hex, sym_name, link in raw_branch_hooks:
         actual = getva(pc, 4)

@@ -1,6 +1,6 @@
 # External USB-C SSD Recording (Stage 1A / 1B / 1C + UASP Kernel Module) Source & Builders
 
-Self-contained authored C / ARM64 assembly sources, standalone CLI builders, and exact layout manifest for **Method 19: External USB-C SSD Recording** on Sony ILCE-7M4 (A7 IV). `build_usb_ssd_ap_uxc.py` also co-hosts native menu integration in `appFw.so` `PH[28..29]` and shared UXC string banks for [Method 20: Waveform V2 & Level on Histogram](../exposure-waveform-v2/README.md), [Method 22: High-Speed Continuous Burst](../high-speed-burst/README.md), and [Method 23: Internal CinemaDNG & `.SRAW v3` RAW Video](../cinemadng-raw-video/README.md).
+Self-contained authored C / ARM64 assembly sources, standalone CLI builders, and exact layout manifest for **Method 19: External USB-C SSD Recording** on Sony ILCE-7M4 (A7 IV). `build_usb_ssd_ap_uxc.py` also co-hosts native menu integration in `appFw.so` `PH[28..29]` and shared UXC string banks for [Method 20: Waveform V2 & Level on Histogram](../exposure-waveform-v2/README.md), [Method 22: High-Speed Continuous Burst](../high-speed-burst/README.md), and [Method 23: Internal CinemaDNG & `.SRAW v3` RAW Video](../cinemadng-raw-video/README.md), plus the [event hooks](../custom-lut/page-events/README.md) of the custom Creative Look pages (Method 08).
 
 See:
 - [Method 19: External USB-C SSD Recording](../../methods/19-usb-ssd-recording/README.md) ([English](../../methods/19-usb-ssd-recording/README.en.md))
