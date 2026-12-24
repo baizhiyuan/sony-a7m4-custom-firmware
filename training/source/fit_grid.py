@@ -19,8 +19,8 @@ def differentiable_lab(rgb):
     return torch.stack((value[:,0],value[:,1]+tiny,value[:,2]),dim=1)
 
 
-def interpolated_proposal(model, native16, grid, chunk=32768):
-    """Differentiable node subset; proposals must pass formal full-table replay."""
+def prepare_nodes(model, native16, chunk=32768):
+    """Table nodes, weights and fixed bridge values; none of them depends on the grid."""
     pos=np.asarray(native16,dtype=float).reshape(-1,3)*(128/65535)
     low=np.minimum(pos.astype(int),127);fraction=pos-low
     indices=[];weights=[]
@@ -30,10 +30,23 @@ def interpolated_proposal(model, native16, grid, chunk=32768):
         weights.append(np.prod(np.where(c,fraction,1-fraction),axis=1))
     unique,inverse=np.unique(np.stack(indices),return_inverse=True)
     coords=np.column_stack((unique//129**2,unique//129%129,unique%129))*(255/128)
-    values=torch.cat([model.forward(coords[i:i+chunk],grid)for i in range(0,len(coords),chunk)]).to(torch.float64)
+    with torch.no_grad():
+        base=[model.bridge(coords[i:i+chunk])for i in range(0,len(coords),chunk)]
     at=torch.as_tensor(inverse.reshape(8,-1),device=model.device)
     weight=torch.as_tensor(np.stack(weights),device=model.device,dtype=torch.float64)
+    return base,at,weight
+
+
+def interpolate_nodes(model, nodes, grid):
+    """Differentiable node subset; proposals must pass formal full-table replay."""
+    base,at,weight=nodes
+    values=torch.cat([model.respond(part,grid)for part in base]).to(torch.float64)
     return (values[at]*weight[:,:,None]).sum(0)
+
+
+def interpolated_proposal(model, native16, grid, chunk=32768):
+    """One-off evaluation; repeated steps should reuse prepare_nodes()."""
+    return interpolate_nodes(model,prepare_nodes(model,native16,chunk),grid)
 
 
 def propose(model, seed, native16, target, *, steps=1800, trust=16, sample_limit=8192, random_seed=1701):
@@ -47,11 +60,12 @@ def propose(model, seed, native16, target, *, steps=1800, trust=16, sample_limit
     origin=values.detach().clone();optimizer=torch.optim.Adam([values],lr=.15)
     tl=differentiable_lab(torch.tensor(target[ids]*255,device=model.device,dtype=torch.float64))
     dark=(tl[:,0]>=5)&(tl[:,0]<=35)
+    nodes=prepare_nodes(model,native16[ids])
     history=[]
     for step in range(steps):
         optimizer.zero_grad(set_to_none=True)
         g=values+(values.round()-values).detach() if step>=steps*2//3 else values
-        rgb=interpolated_proposal(model,native16[ids],g)
+        rgb=interpolate_nodes(model,nodes,g)
         pl=differentiable_lab(rgb);de=torch_color.de00(pl,tl)
         chroma=(pl[:,1:]-tl[:,1:]).square().sum(1)
         tail=torch.topk(de,max(1,len(de)//20)).values

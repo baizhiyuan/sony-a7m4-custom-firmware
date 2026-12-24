@@ -3,9 +3,27 @@ from io import BytesIO
 from pathlib import Path
 
 import numpy as np
-from PIL import ImageCms
+from PIL import Image, ImageCms
 import tifffile
 import support as w
+
+
+# Real sRGB profiles differ by 0-1 codes here; other spaces and curves by dozens.
+SRGB_TOLERANCE = 2
+
+
+def is_encoded_srgb(profile):
+    """Compare what the profile does with sRGB; its name proves nothing."""
+    levels = np.linspace(0, 255, 6).round().astype(np.uint8)
+    colours = np.stack(np.meshgrid(levels, levels, levels, indexing='ij'), -1).reshape(12, 18, 3)
+    try:
+        transform = ImageCms.buildTransform(
+            profile, ImageCms.createProfile('sRGB'), 'RGB', 'RGB',
+            renderingIntent=ImageCms.Intent.RELATIVE_COLORIMETRIC)
+    except ImageCms.PyCMSError:  # not an RGB input profile
+        return False
+    converted = np.asarray(ImageCms.applyTransform(Image.fromarray(colours), transform))
+    return int(np.abs(converted.astype(int) - colours).max()) <= SRGB_TOLERANCE
 
 
 def load_tiff(path, dataset, *, assume_srgb=False):
@@ -24,9 +42,9 @@ def load_tiff(path, dataset, *, assume_srgb=False):
         profile = page.tags.get('InterColorProfile')
         description = None
         if profile is not None:
-            description = ImageCms.getProfileDescription(
-                ImageCms.ImageCmsProfile(BytesIO(profile.value))).strip()
-            if not description.lower().startswith('srgb'):
+            embedded = ImageCms.ImageCmsProfile(BytesIO(profile.value))
+            description = ImageCms.getProfileDescription(embedded).strip()
+            if not is_encoded_srgb(embedded):
                 raise ValueError(f'Expected encoded sRGB, found ICC profile {description!r}. '
                                  'Convert to sRGB in the editor before exporting.')
         elif not assume_srgb:

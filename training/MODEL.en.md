@@ -25,7 +25,7 @@ python training/prepare_sony.py --package 'D:\Downloads\IE410_2603a.dmg' `
   --sevenzip 'C:\Program Files\7-Zip\7z.exe' --output 'D:\Sony-reference'
 ```
 
-Pass the two actual paths printed by the script to run.py. Sony executables/constants are not redistributed here. Windows Edit.exe is not a substitute. Sony Look Bridge is pinned at `6302d69d6ecc827503c5f110579a7c579db101c7`; MIT source/licence are retained under `third_party`. On Windows, three libSystem math-library paths are patched to UCRT only in a runtime copy. No Sony application needs to run.
+Pass the two actual paths printed by the script to run.py. Sony executables/constants are not redistributed here. Windows Edit.exe is not a substitute. Sony Look Bridge is pinned at `6302d69d6ecc827503c5f110579a7c579db101c7`; MIT source/licence are retained under `third_party`. On Windows and Linux, three libSystem math-library paths are patched to UCRT and libm respectively, only in a runtime copy. No Sony application needs to run.
 
 ## Dimensions and replay
 
@@ -46,3 +46,5 @@ Transfer checks used PyTorch 2.14.1+cpu: two frozen-response vectors,99,372 nati
 ### Reuse during iterations
 
 `frozen_table.FrozenTable(model)` caches the zero-grid bridge once, retaining129³ nodes and32768 chunks for subsequent grids without subsampling. Copy its reused output buffer when retaining an old table. `spatial_native.native_pixels` re-renders native-changed ROIs from a decoded halo atlas: uint16 RGB14 linear data plus selection.npz withy/x/ends. Retain original ROIs and12-pixel halos; recheck support radius if spatial operators change. Post-native bridge and RAW frontend caches are distinct: never substitute old native pixels for changed Gamma/matrices.
+
+The first run of commands such as `render-chart` and `fit-chart` saves the calculated 129³ bridge table (about 26 MB) in `bridge-cache`, inside `_runtime` in the training assets or the folder named by `M4_TRAINING_CACHE`. Later commands on the same computer read it and give bit-identical results; do not share the folder between computers. A change in the model files, the bridge code, the PyTorch version or CPU/CUDA causes a new calculation. The folder can be deleted at any time.

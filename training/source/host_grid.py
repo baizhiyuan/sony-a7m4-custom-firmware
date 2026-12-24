@@ -1,4 +1,7 @@
+from pathlib import Path
 import numpy as np
+
+SOURCE = Path(__file__).read_bytes()  # part of the bridge cache key
 
 def sample_torch(grid, coordinates):
     import torch
