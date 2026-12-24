@@ -1,5 +1,6 @@
 from data_paths import data_root
 from operation_session import operation_path
+import p1_reminder
 from state_io import read_json as read, atomic_json as atomic
 from product_integrity import pinned, state_path
 from collections import deque
@@ -319,10 +320,13 @@ class ServiceBridge:
                     pass
                 self._log_file = None
             if was_busy:
+                advice = '请重新点击「进入服务模式」或「恢复 USB」。'
+                if os.path.exists(p1_reminder.path(ROOT)):  # it was writing p1
+                    advice = p1_reminder.MESSAGE + p1_reminder.NEXT_STEP
                 self.events.put(('finished', dict(
                     action=pending or 'service-host',
                     phase='FAILED',
-                    summary=f'服务后台进程意外退出（代码 {code}），请重新点击「进入服务模式」或「恢复 USB」。',
+                    summary=f'服务后台进程意外退出（代码 {code}）。' + advice,
                     result=dict(active=False),
                 )))
                 self.events.put(('idle', None))

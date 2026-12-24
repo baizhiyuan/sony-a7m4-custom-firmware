@@ -27,6 +27,7 @@ import uuid
 
 from diagnostics import describe
 from local_json import atomic
+import p1_reminder
 from operation_session import operation_path
 from p1_patch_core import P1_BYTES, inspect_p1, plan_bypass, plan_restore
 from product_integrity import state_path, verify_release
@@ -99,8 +100,9 @@ class ServiceManager:
             self._usb_mod = _load_usb_session_mod()
         return self._usb_mod
 
-    def _close_active(self, *, stop_camera_service: bool = True) -> None:
-        """Close the active RPC worker and (optionally) send SenserAuth.stop()."""
+    def _close_active(self, *, stop_camera_service: bool = True) -> bool:
+        """Close the active RPC worker and (optionally) send SenserAuth.stop(). Returns whether that was sent."""
+        stopped = False
         if self.client is not None:
             try:
                 self.client.close()
@@ -113,13 +115,16 @@ class ServiceManager:
                 if not stop_camera_service and self.session is not None and getattr(self.session, "wire", None) is not None:
                     # Keep camera in PID 0336 without sending SenserAuth.stop()
                     self.session.wire.healthy = False
+                can_send = getattr(getattr(self.session, "wire", None), "healthy", True)
                 self._session_ctx.__exit__(None, None, None)
+                stopped = stop_camera_service and can_send
             except Exception as err:
                 self._emit_line(f"关闭服务会话提示：{err}")
             finally:
                 self._session_ctx = None
                 self.session = None
         self.provider = None
+        return stopped
 
     def _require_active(self) -> WorkerClient:
         if not self.active:
@@ -202,6 +207,7 @@ class ServiceManager:
                 self._emit_line("原服务连接已失效，正在重新建立服务模式…")
                 self._close_active(stop_camera_service=False)
 
+        p1_reminder.wait(p1_reminder.path(ROOT), self._emit_line, self._emit_progress)
         folder = self._new_folder("enter")
         self.session_folder = folder
         usb_mod = self._usb()
@@ -299,7 +305,7 @@ class ServiceManager:
             tot = max(1, (total_b + 262144 - 1) // 262144) if total_b > 0 else total_chunks_est
             self._emit_progress(chunks, tot, f"{label} ({done_b / 1048576:.1f}/{total_b / 1048576:.1f} MiB)")
 
-        return client.read_partition_bytes("cnflasha1", on_progress=on_prog)
+        return client.read_p1(on_progress=on_prog)
 
     def backup_pc(self, partitions: list[str], output_dir: str | None = None) -> dict:
         """USB-only streaming backup of selected partitions to PC (reuses active service mode)."""
@@ -390,7 +396,7 @@ class ServiceManager:
                 plan["candidate_p1"],
                 plan["windows"],
                 evidence_dir=folder,
-                on_progress=lambda step, d, t: self._emit_progress(d, t, "暂存差异窗口" if step == "staging" else "原子提交并校验 p1"),
+                on_progress=lambda step, d, t: self._emit_progress(d, t, "暂存差异窗口" if step == "staging" else client.WRITING_P1),
             )
             self._emit_line(f"p1 写入完成（{commit_res['write_bytes']} B），正在执行独立完整回读校验…")
             rb_raw, rb_receipt = self._stream_read_p1(client, "独立回读校验")
@@ -445,7 +451,7 @@ class ServiceManager:
                 plan["candidate_p1"],
                 plan["windows"],
                 evidence_dir=folder,
-                on_progress=lambda step, d, t: self._emit_progress(d, t, "暂存还原窗口" if step == "staging" else "原子还原 p1"),
+                on_progress=lambda step, d, t: self._emit_progress(d, t, "暂存还原窗口" if step == "staging" else client.WRITING_P1),
             )
             rb_raw, rb_receipt = self._stream_read_p1(client, "独立回读校验")
             if rb_receipt["sha256"] != commit_res["after_sha256"]:
@@ -477,9 +483,8 @@ class ServiceManager:
         exited_service = False
         if self.active:
             self._emit_line("正在退出相机工作器与服务模式（PID 0336 -> PID 0DA5）…")
-            self._close_active(stop_camera_service=True)
-            exited_service = True
-        else:
+            exited_service = self._close_active(stop_camera_service=True)
+        if not exited_service:  # there was no connection, or it cannot send anything any more
             try:
                 usb_mod = self._usb()
                 if usb_mod.service_device_count() == 1:

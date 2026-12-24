@@ -16,6 +16,8 @@ from pathlib import Path
 
 from diagnostics import describe, secondary
 from local_json import atomic
+from p1_patch_core import inspect_p1
+import p1_reminder
 from product_integrity import pinned
 from version_bcd import decode_bcd, encode_bcd, to_hex
 
@@ -64,6 +66,19 @@ assert ROW_STRUCT.size == 80
 
 class RpcProtocolError(RuntimeError):
     pass
+
+
+class RpcRequestRefused(RpcProtocolError):
+    """The camera answered clearly that this request changed nothing: not carried out, or undone and checked."""
+
+
+class P1WriteResultUnknown(RuntimeError):
+    """The p1 write was (or may have been) requested, but no valid result arrived. The camera finishes it without the PC."""
+
+    def __init__(self):
+        self.diagnostic = dict(code="P1_WRITE_RESULT_UNKNOWN", stage="WRITE_STARTING",
+                               message=p1_reminder.MESSAGE, next_step=p1_reminder.NEXT_STEP)
+        super().__init__(p1_reminder.MESSAGE + p1_reminder.NEXT_STEP)
 
 
 def _find_single_magic(haystack: bytes, needle: bytes) -> int:
@@ -243,6 +258,8 @@ def resolve_partitions(names: list[str], listed: list[dict]) -> list[str]:
 class WorkerClient:
     """Single-session persistent RPC client over an open ResearchSession."""
 
+    WRITING_P1 = "正在写入并校验 p1，请勿断电拔线"
+
     def __init__(self, session, nonce: bytes, job_dir: str, initial_status: dict, *, sleep=time.sleep, clock=time.monotonic):
         self.session = session
         self.nonce = nonce
@@ -404,7 +421,7 @@ class WorkerClient:
                     if resp["seq"] == seq:
                         return resp
                     if resp["seq"] == 0:
-                        raise RpcProtocolError(f"相机工作器拒绝了不完整的 RPC 请求 (op={op}, seq={seq}, errno={resp['error']})")
+                        raise RpcRequestRefused(f"相机工作器拒绝了不完整的 RPC 请求 (op={op}, seq={seq}, errno={resp['error']})")
             if on_progress_poll is not None:
                 try:
                     pr_raw = self._read_file(self.session, f"{self.job_dir}/progress", PROG_STRUCT.size + 16, missing_ok=True)
@@ -486,6 +503,19 @@ class WorkerClient:
         receipt = self.read_partition_to_stream(partition_name, buf, on_progress=on_progress)
         return buf.getvalue(), receipt
 
+    def read_p1(self, *, on_progress=None) -> tuple[bytes, dict]:
+        """Read the complete p1. A p1 that is a known firmware confirms the last write."""
+        raw, receipt = self.read_partition_bytes("cnflasha1", on_progress=on_progress)
+        reminder = p1_reminder.path(ROOT)
+        if os.path.exists(reminder):
+            try:
+                inspect_p1(raw)
+            except ValueError:
+                pass  # the caller inspects p1 as well and tells the user
+            else:
+                p1_reminder.remove(reminder)
+        return raw, receipt
+
     def write_dat4(self, expected_current: str, target_version: str) -> dict:
         old_b = encode_bcd(expected_current)
         new_b = encode_bcd(target_version)
@@ -518,6 +548,8 @@ class WorkerClient:
     ) -> dict:
         if not windows:
             raise ValueError("无差异窗口需要提交")
+        if self.ping()["p1_mounted"]:  # the camera would refuse it like a second write during the first one
+            raise RpcRequestRefused("相机里的 p1 正被挂载或无法确认，本次没有写入。请重启相机后再试。")
         table_buf = bytearray()
         stage_bytes = 0
         total_w = len(windows)
@@ -563,23 +595,46 @@ class WorkerClient:
         if on_progress is not None:
             on_progress("committing", total_w, total_w)
 
-        r = self._call(
-            OP_P1_COMMIT,
-            offset=total_w,
-            length=stage_bytes,
-            sha_a=table_sha,
-            sha_b=before_sha,
-            sha_c=after_sha,
-            timeout_s=180.0,
-        )
+        reminder = p1_reminder.path(ROOT)
+        try:
+            p1_reminder.write(reminder)
+        except OSError as error:
+            raise RpcRequestRefused(f"无法保存提醒文件，本次没有写入 p1：{error}") from error
+        try:
+            r = self._call(
+                OP_P1_COMMIT,
+                offset=total_w,
+                length=stage_bytes,
+                sha_a=table_sha,
+                sha_b=before_sha,
+                sha_c=after_sha,
+                timeout_s=180.0,
+            )
+        except RpcRequestRefused:
+            p1_reminder.remove(reminder)
+            raise
+        except (Exception, KeyboardInterrupt) as error:
+            wire = getattr(self.session, "wire", None)
+            if wire is not None:
+                wire.healthy = False  # send nothing more over this connection
+            raise P1WriteResultUnknown() from error
+        if r["error"] == -16 and r["rollback"] == 0:  # an earlier write is still going on, so the reminder stays
+            raise RpcRequestRefused(
+                "p1 正被占用，相机可能还在执行上一次写入；本次没有写入 (errno=-16)。请保持开机，不要取出电池，等 5 分钟再试。"
+            )
         if r["error"] != 0:
-            rb_msg = {
+            written = r["rollback"] == 0 and bool(r["flags"] & 8)
+            rb_msg = "已写入并核对，但关闭分区时出错，请重新检测 p1 状态" if written else {
                 1: "已自动逆序回滚并核对回原分区哈希",
-                2: "警告：自动回滚未完全确认，请勿断电并立即核查日志",
+                2: "警告：自动回滚未完全确认，p1 可能只写了一半；请保持相机开机，不要开始固件更新，保留电脑上 backups 里的全部 p1 备份，并到项目反馈",
             }.get(r["rollback"], "尚未执行物理写入")
-            raise RpcProtocolError(f"p1 事务提交失败 (errno={r['error']}，{rb_msg})")
+            unchanged = not written and r["rollback"] in (0, 1)
+            (p1_reminder.remove if unchanged else p1_reminder.answered)(reminder)
+            raise (RpcRequestRefused if unchanged else RpcProtocolError)(f"p1 事务提交失败 (errno={r['error']}，{rb_msg})")
         if r["rollback"] != 0 or not (r["flags"] & 8) or r["sha_b"] != after_sha:
+            p1_reminder.answered(reminder)
             raise RpcProtocolError("相机写后整分区哈希或提交状态未通过核对")
+        p1_reminder.remove(reminder)
         return dict(
             before_sha256=r["sha_a"].hex(),
             after_sha256=r["sha_b"].hex(),
@@ -631,13 +686,16 @@ class WorkerClient:
     def close(self) -> None:
         if self._closed:
             return
+        wire = getattr(self.session, "wire", None)
         try:
-            if getattr(self.session, "wire", None) is None or self.session.wire.healthy:
+            if wire is None or wire.healthy:
                 self._call(OP_EXIT, timeout_s=5.0)
         except Exception:
             pass
         finally:
             self._closed = True
+            if wire is not None and p1_reminder.seconds_left(p1_reminder.path(ROOT)):
+                wire.healthy = False  # the camera may still be writing p1: this session must not end the service mode
 
     def __enter__(self):
         return self

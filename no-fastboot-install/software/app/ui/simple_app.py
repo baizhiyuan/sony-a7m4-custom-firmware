@@ -18,6 +18,7 @@ import backend_bridge as bridge
 from data_paths import data_root
 from diagnostics import summary as diagnostic_summary
 import install_view
+import p1_reminder
 from product_version import VERSION
 
 BG, WHITE, INK, MUTED, GREEN, SOFT_GREEN, WARN, BLUE_BG = (
@@ -120,6 +121,7 @@ class App:
         self.p1_label = ''
         self.step1_done = False
         self.step2_done = False
+        self.p1_reminder = p1_reminder.path(bridge.ROOT)
         self.log_open = False
         self.log_room = 0
         self._poll_id = None
@@ -201,10 +203,14 @@ class App:
         status_card.pack(fill='x', pady=(10, 0))
 
         self.result = tk.StringVar(value='就绪：请先将相机设为 USB 大容量存储模式并点击「进入服务模式」。')
-        tk.Label(
+        if self.p1_unconfirmed:
+            self.result.set('上次写入 p1 没有得到确认。请保持相机开机，进入服务模式，再点「检测 p1 状态」核对。')
+        self.result_label = tk.Label(
             status_card, textvariable=self.result, font=('Microsoft YaHei UI', 9, 'bold'),
             bg=WHITE, fg=INK, anchor='w', justify='left',
-        ).pack(fill='x')
+        )
+        self.result_label.pack(fill='x')
+        self.result_label.bind('<Configure>', lambda event: event.widget.configure(wraplength=event.width - 8))
 
         prog_row = tk.Frame(status_card, bg=WHITE)
         prog_row.pack(fill='x', pady=(6, 0))
@@ -468,7 +474,11 @@ class App:
         for btn in self._service_dependent_buttons:
             btn.configure(state=svc_btn_state)
 
-        if self.driver_blocked:
+        self.p1_warning = self.p1_unconfirmed
+        if self.p1_warning:
+            self.service_status_var.set('● p1 写入尚未确认：请保持相机开机，不要取出电池，不要更新固件')
+            self.service_status_lbl.configure(fg=WARN)
+        elif self.driver_blocked:
             self.service_status_var.set('● 驱动需要重启电脑后生效，请保存工作并重启 Windows')
             self.service_status_lbl.configure(fg=WARN)
         elif self.service_active:
@@ -499,8 +509,20 @@ class App:
     def enter_service(self):
         self._dispatch('enter_service', {}, '正在进入服务模式并启动预编译工作器…')
 
+    @property
+    def p1_unconfirmed(self) -> bool:
+        """A p1 write was requested, by this window or another program, and its result is not known."""
+        return os.path.exists(self.p1_reminder)
+
     # ---- Independent Action 2: 恢复 USB ----
     def recover_usb(self):
+        if self.p1_unconfirmed and not messagebox.askokcancel(
+            'p1 写入尚未确认',
+            '相机可能仍在写入 p1。恢复 USB 会让相机退出服务模式，可能打断写入。\n\n'
+            '建议先进入服务模式，点「检测 p1 状态」核对；软件会等相机写完再连接。仍要现在恢复 USB 吗？',
+            icon='warning', default='cancel', parent=self.root,
+        ):
+            return
         self._dispatch('recover_usb', {}, '正在退出服务模式并恢复普通 USB…')
 
     # ---- Flash Tab · Step 1: 修改版本号 ----
@@ -649,12 +671,7 @@ class App:
                 if value.get('folder'):
                     self.last_folder = value['folder']
             elif event == 'line':
-                self.log.configure(state='normal')
-                self.log.insert('end', value + '\n')
-                if int(self.log.index('end-1c').split('.')[0]) > 800:
-                    self.log.delete('1.0', '150.0')
-                self.log.see('end')
-                self.log.configure(state='disabled')
+                self._append_log(value)
             elif event == 'progress':
                 self.bar.stop()
                 self.bar.configure(mode='determinate', value=value[0] * 100)
@@ -674,18 +691,36 @@ class App:
                     self.driver_blocked = True
                 self._load_local_backups_sync()
                 self.result.set(str(value.get('summary') or ('操作已完成。' if ok else '操作已停止，请查看日志。')))
-                if not ok and not self.log_open:
-                    self.toggle_log()
+                if ok and self.p1_unconfirmed:
+                    first = '' if self.service_active else '重新进入服务模式，再'
+                    self.result.set(f'{self.result.get()}请{first}点「检测 p1 状态」核对上次的写入。')
+                    if self.log_open:  # on a small screen it covers this button
+                        self.toggle_log()
+                if not ok:
+                    self._append_log(self.result.get())
+                    if not self.log_open:
+                        self.toggle_log()
             elif event == 'error':
                 self.bar.stop()
                 self.progress_text.set('已停止')
                 self.result.set('操作已停止：' + str(value))
+                self._append_log(self.result.get())
                 if not self.log_open:
                     self.toggle_log()
             elif event == 'idle':
                 self.current_action = None
                 self.refresh()
+        if self.p1_warning != self.p1_unconfirmed:  # a write was requested or confirmed, here or in another program
+            self.refresh()
         self._poll_id = self.root.after(150, self.poll)
+
+    def _append_log(self, text):
+        self.log.configure(state='normal')
+        self.log.insert('end', text + '\n')
+        if int(self.log.index('end-1c').split('.')[0]) > 800:
+            self.log.delete('1.0', '150.0')
+        self.log.see('end')
+        self.log.configure(state='disabled')
 
     def toggle_log(self):
         self.root.update_idletasks()  # the window may not have the size yet that was set a moment ago
@@ -717,6 +752,13 @@ class App:
     def close(self):
         if getattr(self.jobs, 'busy', False):
             messagebox.showinfo('正在执行操作', '当前有相机通信或写入任务正在运行，请等待结束后再关闭。', parent=self.root)
+            return
+        if self.p1_unconfirmed and not messagebox.askokcancel(
+            'p1 写入尚未确认',
+            '相机可能仍在写入 p1。请保持相机开机，不要取出电池，不要更新固件。\n\n'
+            '建议先进入服务模式，点「检测 p1 状态」核对；软件会等相机写完再连接。仍要现在关闭软件吗？',
+            icon='warning', default='cancel', parent=self.root,
+        ):
             return
         self.closed = True
         if self._poll_id is not None:

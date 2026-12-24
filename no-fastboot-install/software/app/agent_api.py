@@ -13,6 +13,7 @@ import uuid
 from agent_guidance import PREPARE, next_request, request_action
 from agent_platform import capability, host, file_lock
 from data_paths import data_root
+import p1_reminder
 from product_version import VERSION
 from state_io import atomic_json, read_json, claim_once
 
@@ -96,7 +97,32 @@ def ask(value, kind, message, answers):
     )
 
 
+def with_p1_state(value):
+    """If a p1 write is not confirmed, by this or an earlier task, only the window can check it, and the user reads that first.
+    Found out at every query, because the window may have read p1 by now, or this task may have died while it was writing.
+    """
+    status, pending = value.get('status'), value.get('pending') or {}
+    reported = datetime.fromisoformat(value.get('updated_utc') or utc())
+    died = status == 'RUNNING' and (datetime.now(timezone.utc) - reported).total_seconds() >= 60  # it reports every 3 seconds
+    if not os.path.exists(p1_reminder.path(ROOT)):
+        lost = (value.get('diagnostic') or {}).get('code') == 'P1_WRITE_RESULT_UNKNOWN'
+        if not lost and not (died and value.get('firmware_write_attempted') and value.get('firmware_written') is None):
+            return value
+        return dict(value, status='STOPPED', diagnostic=None, message='上次写入 p1 的结果已经核对，请以 M4 相机工具的窗口为准。本任务不会重发写入。')
+    if status == 'DISPATCHING' or (status == 'RUNNING' and not died):
+        return value
+    warning = p1_reminder.MESSAGE + p1_reminder.NEXT_STEP
+    if pending.get('kind') in ('write', 'windows-restart'):  # this task reads p1 itself before it writes
+        message = warning + '核对以后再继续本任务：' + value['message']
+        return dict(value, message=message, pending=dict(pending, message=message))
+    return dict(
+        value, pending=None, status='FINISHED' if status == 'FINISHED' else 'STOPPED', ready_for_camera_install=False,
+        message=(value['message'] if value.get('phase') == 'USB_RESTORE_COMPLETE' else '') + warning + '本任务不会重发写入。',
+    )
+
+
 def public(value):
+    value = with_p1_state(value)
     result = {
         k: value.get(k)
         for k in (
