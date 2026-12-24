@@ -842,9 +842,10 @@ void cdng_audio_writer_drain(cdng_audio_writer_t *w, const cdng_prfile_ctx_t *pc
         }
     }
 
-    /* Finalize 4096 B BWF WAV header in-place via Fsys_Seek(h, 0, 0, NULL) & close handle */
+    /* Finalize 4096 B BWF WAV header in-place via Fsys_Seek(h, 0, 0, NULL) & close handle.
+     * Also after a failed write: data_bytes counts only complete batches, and this needs no new space. */
     if ((final_flush || abort_fast) && w->opened && w->handle) {
-        if (!abort_fast && !w->disabled && pctx->seek_fn && pctx->write_fn) {
+        if (!abort_fast && pctx->seek_fn && pctx->write_fn) {
             if (pctx->seek_fn(w->handle, 0, 0, 0) == 0) {
                 uint8_t hdr[CDNG_WAV_HEADER_BYTES];
                 (void)cdng_build_bwf_wav_header(hdr, sizeof(hdr), w->data_bytes, w->clip_name);

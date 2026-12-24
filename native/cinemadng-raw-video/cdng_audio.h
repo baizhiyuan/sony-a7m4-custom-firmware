@@ -61,7 +61,8 @@ void *cdng_audio_thread(void *arg);
 /* Sector-aligned 4096 B BWF RIFF WAVE header builder (RIFF + WAVE + bext + fmt + JUNK + data) */
 size_t cdng_build_bwf_wav_header(uint8_t *buf, size_t cap, uint32_t data_bytes, const char *clip_name);
 
-/* Single-writer PrFILE2 WAV flusher (called strictly from cdng_writer_thread!) */
+/* Single-writer PrFILE2 WAV flusher (called strictly from cdng_writer_thread!)
+ * abort_fast: write nothing more, only close the handle. */
 void cdng_audio_writer_init(cdng_audio_writer_t *w, const char *wav_path, const char *clip_name);
 void cdng_audio_writer_drain(cdng_audio_writer_t *w, const cdng_prfile_ctx_t *pctx,
                              int final_flush, int abort_fast);
