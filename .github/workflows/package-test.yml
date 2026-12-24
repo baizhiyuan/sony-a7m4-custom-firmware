@@ -13,9 +13,7 @@ jobs:
       matrix:
         include:
           - { name: main, ref: d6d8d1c4f067d039a69ec7a38395cd999bfba93d }
-          - { name: win, ref: 1e22a9dec7bb4cace3903444c4274f1a4daca9bc }
-          - { name: p1, ref: 89fb5d1a619b31522545adeac7460cc8a608ce01 }
-          - { name: all, ref: 9fa86483ddbf85795e65c25cc36230f48fa7fe43 }
+          - { name: win, ref: 0df3ed8635483b6158176a7d9059ed28d0a2bae2 }
     name: package-${{ matrix.name }}
     runs-on: windows-latest
     timeout-minutes: 40
@@ -40,37 +38,69 @@ jobs:
         run: python -I -B -X utf8 prepare_assets.py --download --cache $env:RUNNER_TEMP\m4cache --output $env:RUNNER_TEMP\m4assets
       - name: Build
         run: python -I -B -X utf8 build.py --assets $env:RUNNER_TEMP\m4assets --output $env:RUNNER_TEMP\m4build
-      - name: Real window at five screen sizes
+      - name: Real window on different screens
         continue-on-error: true
         run: |
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @'
+          using System; using System.Runtime.InteropServices;
+          public static class U {
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int l, t, r, b; }
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct MODE {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string n; public ushort a, b, size, d; public uint e; public int x, y; public uint f, g;
+              public short c1, c2, c3, c4, c5; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string form;
+              public ushort lp; public uint bpp, w, h, fl, fr; public uint i1, i2, i3, i4, i5, i6, i7, i8; }
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettingsW(string d, int i, ref MODE m);
+            [DllImport("user32.dll")] public static extern bool SystemParametersInfoW(uint a, uint p, ref RECT v, uint f);
+            [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] public static extern bool Scale(uint a, int p, IntPtr v, uint f);
+            [DllImport("shcore.dll")] public static extern int SetProcessDpiAwareness(int v);
+            public static MODE Mode(int i) { var m = new MODE(); m.size = (ushort)Marshal.SizeOf(typeof(MODE)); return EnumDisplaySettingsW(null, i, ref m) ? m : new MODE(); }
+          }
+          '@
+          "own awareness: $([U]::SetProcessDpiAwareness(2))"
+          $seen = @{}; for ($i = 0; ($m = [U]::Mode($i)).w; $i++) { $seen["$($m.w)x$($m.h)"] = 1 }
+          "screen sizes offered here: $($seen.Keys | Sort-Object { [int]($_ -split 'x')[0] } | Out-String)" -replace '\s+', ' '
+          $report = "$env:RUNNER_TEMP\report"; $build = "$env:RUNNER_TEMP\m4build"
           function Photo($name) {
-            $b = Get-CimInstance Win32_VideoController | Select-Object -First 1
-            $cw = [int]$b.CurrentHorizontalResolution; $ch = [int]$b.CurrentVerticalResolution
-            $bmp = New-Object System.Drawing.Bitmap $cw, $ch
+            $m = [U]::Mode(-1); $bmp = New-Object System.Drawing.Bitmap ([int]$m.w), ([int]$m.h)
             $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size)
-            $bmp.Save("$env:RUNNER_TEMP\report\$name.png"); $g.Dispose(); $bmp.Dispose(); "$name -> screen $cw x $ch"
+            $bmp.Save("$report\$name.png"); $g.Dispose(); $bmp.Dispose()
+          }
+          function Scene($name, $scene) {
+            $ready = "$env:RUNNER_TEMP\ready.txt"; Remove-Item $ready -ErrorAction SilentlyContinue
+            $p = Start-Process -PassThru -NoNewWindow -FilePath "$build\runtime\python\python.exe" -ArgumentList '-I','-B','-X','utf8',"$env:GITHUB_WORKSPACE\here\photo.py",$build,$scene,$ready -RedirectStandardOutput "$report\$name.txt" -RedirectStandardError "$report\$name.err.txt"
+            for ($i = 0; $i -lt 120 -and -not (Test-Path $ready); $i++) { Start-Sleep -Milliseconds 500 }
+            Start-Sleep 1; Photo $name; Remove-Item $ready -ErrorAction SilentlyContinue
+            $p | Wait-Process -Timeout 20 -ErrorAction SilentlyContinue
+            "$name | $(Get-Content "$report\$name.txt" -Encoding utf8)"; Get-Content "$report\$name.err.txt" -Encoding utf8
+          }
+          function Size($size) {
+            $w,$h = $size -split 'x'
+            try { Set-DisplayResolution -Width $w -Height $h -Force -ErrorAction Stop | Out-Null } catch { "resolution $size : $_" }
+            Start-Sleep 3; $m = [U]::Mode(-1); if ("$($m.w)x$($m.h)" -ne $size) { "NOT SET: $size, still $($m.w)x$($m.h)"; $script:set = $false } else { $script:set = $true }
           }
           (New-Object -ComObject Shell.Application).MinimizeAll()
           foreach ($size in '1280x720','1366x768','1600x900','1920x1080','2560x1440') {
-            $w,$h = $size -split 'x'
-            try { Set-DisplayResolution -Width $w -Height $h -Force -ErrorAction Stop | Out-Null } catch { "resolution $size : $_" }
-            Start-Sleep 3
-            $exe = Get-Item "$env:RUNNER_TEMP\m4build\M4*.exe"
-            Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName
-            Start-Sleep $(if ($size -eq '1280x720') { 30 } else { 14 })
-            Photo "start-$size"
-            Get-Process pythonw, 'M4*' -ErrorAction SilentlyContinue | Stop-Process -Force
-            Start-Sleep 2
-            foreach ($scene in 'log','p1') {
-              $o = "$env:RUNNER_TEMP\report\$scene-$size"
-              $p = Start-Process -PassThru -NoNewWindow -FilePath "$env:RUNNER_TEMP\m4build\runtime\python\python.exe" -ArgumentList '-I','-B','-X','utf8',"$env:GITHUB_WORKSPACE\here\photo.py","$env:RUNNER_TEMP\m4build",$scene -RedirectStandardOutput "$o.txt" -RedirectStandardError "$o.err.txt"
-              Start-Sleep 11
-              Photo "$scene-$size"
-              $p | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
-              Get-Content "$o.txt", "$o.err.txt"
-            }
+            Size $size; if (-not $set) { continue }
+            foreach ($scene in 'start','log','p1') { Scene "$scene-$size" $scene }
           }
+          Size '1920x1080'
+          foreach ($step in 1, 2, 3) {  # 125, 150 and 175 %
+            "scale step $step : $([U]::Scale(0x9F, $step, [IntPtr]::Zero, 1))"; Start-Sleep 4
+            foreach ($scene in 'start','log') { Scene "$scene-1920x1080-step$step" $scene }
+          }
+          "scale back: $([U]::Scale(0x9F, 0, [IntPtr]::Zero, 1))"; Start-Sleep 4
+          Size '1366x768'
+          foreach ($place in @{ n = 'top'; r = 0, 48, 1366, 768 }, @{ n = 'tworows'; r = 0, 0, 1366, 688 }) {
+            $r = New-Object 'U+RECT'; $r.l, $r.t, $r.r, $r.b = $place.r
+            "free part $($place.r): $([U]::SystemParametersInfoW(47, 0, [ref]$r, 0))"; Start-Sleep 1
+            foreach ($scene in 'start','log') { Scene "$scene-1366x768-$($place.n)" $scene }
+          }
+          Size '1920x1080'
+          $exe = Get-Item "$build\M4*.exe"
+          Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName
+          Start-Sleep 15; Photo 'launcher-1920x1080'
+          Get-Process pythonw, 'M4*' -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Package checks
         continue-on-error: true
         run: python -I -B -X utf8 tests/run_offline.py --package $env:RUNNER_TEMP\m4build --timeout 900 --report $env:RUNNER_TEMP\report\package.json --junit $env:RUNNER_TEMP\report\package.xml
