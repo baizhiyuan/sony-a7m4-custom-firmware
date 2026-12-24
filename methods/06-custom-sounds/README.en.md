@@ -16,7 +16,7 @@ Addresses both custom sounds becoming unavailable after prolonged use or repeate
 
 ## Files and operation
 
-Place WAV files in **`PRIVATE/M4ROOT/GENERAL/SOUNDS/`** from the SD card root:
+Place WAV files in **`PRIVATE/M4ROOT/GENERAL/SOUNDS/`** from the card root. SD and CFexpress Type A cards use the same path; if a CFexpress card has no `PRIVATE` folder, create it yourself:
 
 ```text
 PRIVATE/
@@ -32,7 +32,7 @@ PRIVATE/
 3. Set the volume. Mechanical, electronic front-curtain and electronic shutters share this clip.
 4. To customize focus confirmation, select a separate WAV under Custom Focus Sound, using the same directory.
 
-Imported audio and filenames are saved internally and restored after power-on. The original card need not remain inserted. Existing saved clips remain usable; files for a new import belong in the directory above.
+Imported audio and filenames are saved internally and restored after power-on. The original card need not remain inserted. Existing saved clips remain usable; files for a new import belong in the directory above. **Formatting the card in the camera deletes the WAV files on it**; sounds already imported are kept on firmware v0.1.3 or later, while on earlier builds they could stop working after formatting. Keep a copy on your computer.
 
 **Custom sounds may not take effect immediately after power-on. Wait a few seconds before use.**
 
@@ -45,7 +45,7 @@ Imported audio and filenames are saved internally and restored after power-on. T
 | Silent mode | Suppresses both custom sounds; existing selections resume when silence is disabled |
 | File picker | WAV filenames, orange selection highlight and audio-specific confirmation |
 
-Use short integer PCM WAV files: format 1, mono/stereo, 8/16/24/32 bits, 8–192 kHz, at most 1 MiB and 5 seconds. Compressed/floating-point WAV, damaged RIFF/chunks and unsafe filenames are rejected. User-authorized [YEAH.WAV, DAGOU.WAV and JIAO.WAV examples](../../examples/custom-sounds/README.en.md) are available.
+Use short integer PCM WAV files: format 1, mono/stereo, 8/16/24/32 bits, 8–192 kHz, at most **512 KiB (524,288 bytes)** and at most 5 seconds; both limits apply. 44.1 kHz 16-bit stereo reaches 512 KiB at about 2.97 seconds, so use mono or a lower sample rate for longer sounds. **Files over 512 KiB do not appear in the import list, and no message is shown.** Keep no more than 59 usable WAV files in the folder; above the limit the whole list is empty. Compressed/floating-point WAV, damaged RIFF/chunks and unsafe filenames are rejected. User-authorized [YEAH.WAV, DAGOU.WAV and JIAO.WAV examples](../../examples/custom-sounds/README.en.md) are available.
 
 The stock focus-signal setting also controls custom focus playback. Focus sound requires an actual focus-confirmation event. When focus and capture events arrive in succession, the latest trigger takes priority.
 
