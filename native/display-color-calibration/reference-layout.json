@@ -93,6 +93,10 @@
       "0x0183eb18": "port_dcal_ui_post_mouse_move",
       "0x0183e814": "port_dcal_ui_post_mouse_press",
       "0x0183eb40": "port_dcal_ui_post_mouse_rel"
+    },
+    "sony_functions": {
+      "0x0183acac": "dcal_ui_cp_values_orig",
+      "0x0183b064": "dcal_ui_cp_values_hide_orig"
     }
   },
   "libobj_in_place_patch": {

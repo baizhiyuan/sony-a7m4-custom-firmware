@@ -14,7 +14,8 @@ See:
 - `dcal_common.h`: Shared `'DCL2'` (712-byte CRC32-validated) profile structure, flag bits, and `CMD 0x4000 'DCAL'` RPC opcodes (`1..16`).
 - `dcal_cp.c` & `dcal_cp_hooks.S`: CP-side zero-flicker VPH P1 calibration engine compiled into the Unified CP Extension (`native/open-gate/build_og_cp_avcam.py`). Intercepts the three single-caller VPH P1 write paths (`0x00AC25E2` RGB gain in BGR order, `0x004C06EC` column-major 3×3 `MTX2`, `0x004C06FC` 49-pt 3-ch 11-bit Gamma) strictly for LCD (`L=0`) while leaving EVF (`L=2`) at factory defaults.
 - `ap_dcal_bridge.c`: AP-side persistence (`/setting/dcal.bin`), SD card auto-import (`PRIVATE/DCAL/dcal.bin`) & emergency reset (`PRIVATE/DCAL/dcal_reset.txt`), lock-free UI mailbox, and event-driven cold-boot / STR-wake auto-reapply (`ap_dcal_on_power_on` + `ap_dcal_on_cp_ready`, zero idle `CMD 0x4000` polling).
-- `ap_dcal_ui.c` & `dcal_cjk_font.h`: On-camera visual calibration workbench integrated into Setup Menu (`MID 0x42c`), supporting photo-playback reference comparison, touch & dial/button controls, hold-to-compare original color, presets, and Simplified Chinese / Traditional Chinese / English UI strings.
+- `ap_dcal_ui.c` & `dcal_cjk_font.h`: On-camera visual calibration workbench integrated into Setup Menu (`MID 0x42c`), supporting photo-playback reference comparison, touch & dial/button controls, hold-to-compare original color, presets, and Simplified Chinese / Traditional Chinese / English UI strings. In Live View it hides Sony's exposure values while it is open: the camera processor draws them on a layer above the workbench, so Sony's own screens switch them off with the same two functions (`dcal_ui_cp_values_orig` = `appFw.so` `0x0183ACAC`, `dcal_ui_cp_values_hide_orig` = `0x0183B064`; the linker script has to name both).
+- `build_dcal_font.py`: Writes `dcal_cjk_font.h` from the texts in `ap_dcal_ui.c`. Run it again after changing a text; it needs Pillow and `NotoSansSC-Medium.otf` 2.004 from [notofonts/noto-cjk](https://github.com/notofonts/noto-cjk) (SHA-256 `7633f5a016d4dd95e685a69633d818aabc4644c4b08e26bd35b1b30c45ed5dda`). The letter shapes stay under the SIL Open Font License 1.1, so a released firmware that contains them needs [OFL.txt](OFL.txt) beside it.
 - `patch_libobj_dcal.py`: Standalone in-place `libObj.so` patcher (zero file-size growth, zero new ELF segments) adding the atomic `MPGRM_GPE0` pre-present OSD hook (`'DCALPRE1'`) and backpressure-safe direct Display Engine push (`'DCALPUSH'` via official `0x0f3bac` + `0x0f3d10` handshake).
 - `dcal_calibrate.py`: Host CLI for building/inspecting CRC32-validated 712-byte `dcal.bin` files, converting DisplayCAL / ArgyllCMS `.cal` 1D LUTs, and fitting sRGB D65 3×3 `MTX2` matrices from measured chromaticities.
 
@@ -42,5 +43,7 @@ python native/display-color-calibration/dcal_calibrate.py build `
   --lcd-gain 1.0,0.98,0.94 --lcd-gamma-exp 1.04 --out output/dcal.bin
 python native/display-color-calibration/dcal_calibrate.py inspect output/dcal.bin
 ```
+
+The workbench can be drawn and operated on a computer without a camera: `python -m pytest tests/test_lcd_calibration_screen.py` (needs a C compiler).
 
 No Sony firmware binaries are bundled in this repository.
