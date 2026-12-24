@@ -18,7 +18,7 @@ COMPILER = shutil.which('cc')
 OTHER, SLOT_2, SLOT_1 = 0, 1, 2                              # /nondev/rm1, rm2, rm3 (usb_ssd_slot_to_rm_index)
 WAITING, READY, EJECTING, EJECTED = 1, 3, 4, 5               # usb_ssd_state_e
 TARGET_SLOT, USB_STATE, MEDIA_ONLINE, FLAGS, SPEED = 0x11, 0x13, 0x14, 0x17, 0x1C            # usb_ssd_state_t
-RECORDING, CARD_WRITES = 0xBC, 0xD8
+LAST_ERRNO, OPEN_COUNT, RECORDING, CARD_WRITES = 0x2C, 0xB8, 0xBC, 0xD8
 HW_DISCONNECTED = 1
 
 pytestmark = pytest.mark.skipif(sys.platform != 'linux' or not COMPILER, reason='needs a C compiler on Linux')
@@ -206,6 +206,24 @@ def test_waiting_drive_can_be_pulled_or_ejected(camera):
     assert not camera.write_for(0.8, SLOT_1)
     camera.command('eject')
     assert camera.memory[USB_STATE] == EJECTED and not camera.drive_is_in_use()
+
+
+def test_card_is_free_again_after_the_drive_was_pulled(camera):
+    """RAW recording refuses the slot while the drive counts as disconnected. That has to end when nothing of the drive is open."""
+    def disconnected():
+        return bool(camera.memory[FLAGS] & HW_DISCONNECTED or struct.unpack_from('<i', camera.memory, LAST_ERRNO)[0])
+
+    for still_open, seconds in ((0, 0.3), (1, 1)):           # a take on the drive gets time to notice, open files are left alone
+        camera.plug()
+        camera.wait_for(camera.drive_is_in_use)
+        camera.memory[OPEN_COUNT] = still_open
+        camera.plug(False)
+        camera.wait_for(lambda: camera.memory[USB_STATE] == WAITING)
+        time.sleep(seconds)
+        assert disconnected()
+        camera.memory[OPEN_COUNT] = 0
+        camera.wait_for(lambda: not disconnected())
+        assert camera.memory[USB_STATE] == WAITING and not camera.drive_is_in_use()
 
 
 PROGRAM = r'''

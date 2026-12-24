@@ -76,6 +76,7 @@ static uint64_t g_boot_rearm_ms = 0;
 static uint64_t g_suspend_boot_delta_ms = 0;
 static uint64_t g_suspend_start_mono_ms = 0;
 static int g_auto_retrain_done = 0;
+static uint64_t g_pulled_ms = 0;            /* when a drive in use had been pulled out */
 
 static void on_signal(int sig)
 {
@@ -1865,6 +1866,15 @@ static void daemon_poll_once(usb_ssd_state_t *st, uint64_t now)
             resume_from_suspend(st, "suspend timeout fallback");
         }
     } else if (st->enabled && st->usb_state == USB_SSD_STATE_WAITING) {
+        /* RAW video refuses the slot as long as the drive counts as disconnected. A take on the pulled
+         * drive needs a moment to notice; then, with nothing left open, the slot is its card's again. */
+        if ((__atomic_load_n(&st->flags, __ATOMIC_ACQUIRE) & USB_SSD_FLAG_HW_DISCONNECTED) != 0u &&
+            now - g_pulled_ms >= (g_mock_root ? 500u : 5000u) &&
+            __atomic_load_n(&st->active_open_count, __ATOMIC_ACQUIRE) == 0u) {
+            __atomic_and_fetch(&st->flags, (uint8_t)~USB_SSD_FLAG_HW_DISCONNECTED, __ATOMIC_RELEASE);
+            st->last_errno = 0;
+            publish_state(st);
+        }
         fusb_info_t fi;
         if (read_fusb(&fi) == 0 && fi.vbus_port1 == 1) {
             uint64_t vbus_t0 = mono_ms();
@@ -1909,6 +1919,7 @@ static void daemon_poll_once(usb_ssd_state_t *st, uint64_t now)
                 g_auto_retrain_done = 0;
             }
             clear_dev_info(st);
+            if (was_online) g_pulled_ms = mono_ms();
             st->usb_state = USB_SSD_STATE_WAITING;
             publish_state(st);
         } else if (!st->media_online && !slot_card_in_use(st)) {
