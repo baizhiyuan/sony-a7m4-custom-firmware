@@ -20,6 +20,8 @@ Targets are RFCEX3.0 powered by SILKYPIX outputs: CC, Provia, Velvia, Astia, Rea
 
 ## Export your own look target
 
+A plain `.cube` LUT needs no export: `--target-cube` calculates the target colours from the linear chart values and Sony's Standard look (read from the `--raw` photo), see the [training guide](README.en.md#convert-a-cube-lut-directly). Export a target as follows when it has to include the development of an editor or other global adjustments.
+
 Open `SONY-v4.5-100MP-5300K.ARW` in a grading application and apply the desired colour LUT or global recipe. Fix the development profile, WB and exposure. Configure the input gamut and transfer curve expected by the LUT. Convert the result to sRGB and export a flattened 16-bit RGB TIFF with embedded sRGB ICC. Disable automatic/local effects that change geometry or depend on scene content.
 
 The target must preserve the original **11648×8736** layout and orientation, with 364 columns×273 rows of 32-pixel tiles. The importer checks dimensions and orientation. Check actual tile placement as well, since automatic cropping, rotation and lens distortion correction can alter correspondence. Resizing to the expected dimensions cannot recover a changed layout.

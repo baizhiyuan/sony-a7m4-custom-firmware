@@ -86,9 +86,18 @@ def fit(model, seed, native16, target, output, *, name, steps=1800, trust=16, gu
     """Export a candidate with formal chart scores and an explicit quality policy."""
     started=time.monotonic()
     baseline16=model.sample(native16,model.bake(seed))
-    before,base_de=metrics(baseline16,target)
     grid,history=propose(model,seed,native16,target,steps=steps,trust=trust)
     candidate=copy.deepcopy(seed)
+    for branch in ('photo','live'):candidate['parameters']['grid'][branch]=grid.reshape(3,5,9,9).tolist()
+    return export(model,seed,candidate,native16,baseline16,target,output,name=name,history=history,started=started,
+                  guard=guard,qualification=qualification,new_identity=new_identity)
+
+
+def export(model, seed, candidate, native16, baseline16, target, output, *, name, history, started, guard=True,
+           qualification='per-colour', new_identity=False):
+    """Name, write, reload and score a candidate. native16 is its native chart, baseline16 the seed's picture."""
+    before,base_de=metrics(baseline16,target)
+    candidate=copy.deepcopy(candidate)
     candidate['name']=name
     if new_identity:
         candidate['id']=str(uuid.uuid4())
@@ -97,7 +106,6 @@ def fit(model, seed, native16, target, output, *, name, steps=1800, trust=16, gu
         candidate['description']='Custom chart fit. See the training receipt for evaluation.'
         candidate['provenance']=dict(seed_id=seed['id'],seed_revision=seed['revision'],
                                      seed_payload_sha256=seed['payload_sha256'],seed_author=seed['author'])
-    for branch in ('photo','live'):candidate['parameters']['grid'][branch]=grid.reshape(3,5,9,9).tolist()
     candidate=w.fmt.seal(candidate)
     destination=output/'candidate.json'
     destination.write_bytes(w.fmt.encode(candidate))
@@ -108,9 +116,10 @@ def fit(model, seed, native16, target, output, *, name, steps=1800, trust=16, gu
     quality=chart_qualification(de,base_de,qualification)
     if not guard:
         quality.update(chart_candidate_qualified=False,per_colour_guard=False)
+    changed=any(candidate['parameters'][branch]!=seed['parameters'][branch]for branch in ('photo','live'))
     result=dict(candidate_accepted=False,**quality,
                 before=before,after=after,history=history,seconds=time.monotonic()-started,
-                grid_dimensions=1215,native_parameters_changed=False,camera_model_retrained=False,
+                grid_dimensions=1215,native_parameters_changed=changed,camera_model_retrained=False,
                 additional_scene_guards='Agent must add task-specific protected pairs before adopting a look',
                 physical_camera_test=False,candidate=w.pin(destination))
     w.save(output/'fit.json',result)

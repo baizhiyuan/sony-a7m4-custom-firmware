@@ -141,6 +141,12 @@ class CameraModel:
             self.bridge_cache.save(size, torch.cat(table).cpu().numpy())
         return table
 
+    def bridge_nodes(self, size=129):
+        """bridge_table(), calculated or read from disk once per model."""
+        if size not in self.bridge_tables:
+            self.bridge_tables[size] = self.bridge_table(size)
+        return self.bridge_tables[size]
+
     def bake(self, native, size=129):
         """The formal table keeps the established node order and 32768 chunk size.
 
@@ -150,9 +156,7 @@ class CameraModel:
         grid = np.asarray(native['parameters']['grid']['photo']).reshape(3,5,9,9)
         table = np.empty((size**3,3))
         with torch.no_grad():
-            if size not in self.bridge_tables:
-                self.bridge_tables[size] = self.bridge_table(size)
-            for index,base in enumerate(self.bridge_tables[size]):
+            for index,base in enumerate(self.bridge_nodes(size)):
                 table[index*32768:(index+1)*32768] = self.respond(base,grid).cpu().numpy()
         return table.reshape(size,size,size,3)
 
@@ -180,18 +184,23 @@ class CameraModel:
             out+=weight[:,None]*table[at[:,0],at[:,1],at[:,2]]
         return np.rint(np.clip(out,0,255)*257).astype(np.uint16)
 
-    def chart_native(self, native):
-        """Actual Sony ARW CFA-derived interiors; design RGB is never the input."""
+    def chart_inputs(self):
+        """The supplied chart RAW, its CFA-derived tile colours and the recorded SSCS settings."""
         dataset=w.read(self.assets/'charts/dataset.json')
         raw=self.assets/dataset['raw_files']['arw']['path']
         w.checked(dict(dataset['raw_files']['arw'],path=str(raw)))
-        inputs=np.load(self.assets/'charts/sony_input.npz',allow_pickle=False)
+        with np.load(self.assets/'charts/sony_input.npz',allow_pickle=False) as inputs:
+            front=inputs['front'].copy()
+        return raw,front,dataset['captured_context']['sscs']
+
+    def chart_native(self, native):
+        """Actual Sony ARW CFA-derived interiors; design RGB is never the input."""
+        raw,front,sscs=self.chart_inputs()
         import native_frontend as E
         import sony_render as R
         with E.selected_record(raw,native,'endpoint0-legacy','fixed'):
             look=R.Look('Standard',R.load_looks(str(raw)),fade=0,use_rust=False)
-            result=look.render(inputs['front'][:,None,:],pointwise=True,
-                               sscs=dataset['captured_context']['sscs'],strip=0)[:,0]
+            result=look.render(front[:,None,:],pointwise=True,sscs=sscs,strip=0)[:,0]
         return result.astype(np.uint16)<<2
 
     def check_defaults(self,native):

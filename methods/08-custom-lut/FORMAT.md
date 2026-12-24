@@ -36,7 +36,7 @@
 
 `payload_sha256` 使用前缀字节 `CAMLOOK2\0` 加规范运行对象。参与的字段依次为 `defaults,draft,engine_abi,format,id,mode,model,name,parameters,required_capabilities,revision,version`；对象键规范排序，数值与字符串须遵循解析器的规范化合同。不要对带缩进的原文件直接求哈希作为此字段。
 
-通用 `.cube` LUT 和 DCP 描述的是另一种颜色映射；需要拟合/转换为该相机原生参数，再分别验证照片与取景。文件格式通过只能说明可读取和满足数值合同，不能说明与输入预设颜色完全一致。本方法不附带商业预设、厂商颜色表，也不把仍在研究的色彩标定流程作为已完成的通用转换器发布。
+通用 `.cube` LUT 和 DCP 描述的是另一种颜色映射；需要拟合/转换为该相机原生参数，再分别验证照片与取景；`.cube` 的转换命令见[训练入口](../../training/README.md#直接转换-cube-lut)。文件格式通过只能说明可读取和满足数值合同，不能说明与输入预设颜色完全一致。本方法不附带商业预设、厂商颜色表，也不把仍在研究的色彩标定流程作为已完成的通用转换器发布。
 
 English: this is a native camera-look JSON contract, not a renamed Cube/DCP file. Format/ABI revisions are independent of firmware labels. Conversion and measured color agreement must be evaluated separately; the camera validates structure, capabilities, native numeric constraints and runtime identity before import.
 

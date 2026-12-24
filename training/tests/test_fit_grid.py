@@ -92,12 +92,12 @@ class NameTests(unittest.TestCase):
     def error_for(self, name):
         stream = io.StringIO()
         with tempfile.TemporaryDirectory() as folder:
-            arguments = ['run.py', 'fit-chart', '--assets', folder, '--device', 'cpu', '--name', name]
+            arguments = ['run.py', 'fit-chart', '--assets', folder, '--device', 'cpu', '--native', 'seed.json', '--name', name]
             with mock.patch.object(sys, 'argv', arguments), contextlib.redirect_stderr(stream):
                 with self.assertRaises(SystemExit) as stopped:
                     run.main()
         self.assertEqual(stopped.exception.code, 2)
-        return stream.getvalue()
+        return stream.getvalue().splitlines()[-1]  # the lines before it list all options
 
     def test_long_blank_and_control_character_names(self):
         for name in ('名' * 22, '   ', 'a\nb'):
@@ -106,7 +106,7 @@ class NameTests(unittest.TestCase):
 
     def test_longest_allowed_name_passes_the_check(self):
         with tempfile.TemporaryDirectory() as folder:
-            arguments = ['run.py', 'fit-chart', '--assets', folder, '--device', 'cpu', '--name', '名' * 21]
+            arguments = ['run.py', 'fit-chart', '--assets', folder, '--device', 'cpu', '--native', 'seed.json', '--name', '名' * 21]
             with mock.patch.object(sys, 'argv', arguments):
                 # The empty asset folder is the next obstacle after the name.
                 with self.assertRaises(FileNotFoundError):
