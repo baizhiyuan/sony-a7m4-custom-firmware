@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: p1, ref: fe4f399f44a24ee2c792fe794195b1c1a1955f44 }
+          - { name: p1, ref: db9398a19ca2fe451e1538fe36408f89367a55ca }
     name: package-${{ matrix.name }}
     runs-on: windows-latest
     timeout-minutes: 40
@@ -107,6 +107,7 @@ jobs:
           }
           Get-Process pythonw, 'M4*' -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Package checks
+        id: checks
         continue-on-error: true
         run: python -I -B -X utf8 tests/run_offline.py --package $env:RUNNER_TEMP\m4build --timeout 900 --report $env:RUNNER_TEMP\report\package.json --junit $env:RUNNER_TEMP\report\package.xml
       - name: The window check notices the mistake of our earlier version
@@ -126,3 +127,6 @@ jobs:
         with:
           name: report-${{ matrix.name }}
           path: ${{ runner.temp }}/report
+      - name: Say so when a package check has failed
+        if: always() && steps.checks.outcome != 'success'
+        run: exit 1
