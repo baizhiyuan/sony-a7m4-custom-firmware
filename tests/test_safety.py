@@ -7,6 +7,7 @@ import pytest
 from a7m4.common import ToolError, sha256, read_json, atomic_json
 from a7m4.demo import DemoTransport, settings_image
 from a7m4.engine import Engine, validate_backup
+from a7m4.maintenance import run_maintenance
 from a7m4.fat import Fat
 from a7m4.patching import set_version, version, new_keypair, public_key, patch_library
 from a7m4.transport import parse_partitions, Fastboot
@@ -231,6 +232,200 @@ def test_restore_own_backup(setup):
     restore = engine.prepare("restore", partition="nflasha2")
     engine.apply(restore["plan_id"], restore["confirmation"])
     assert version(device.images["nflasha2"]) == "6.02"
+
+
+def fail_version_write(engine, device, damage):
+    """Prepare a version change whose write leaves the partition as damage(image)."""
+    plan = engine.prepare("set_version", value="6.00")
+    write = device.flash
+    device.flash = lambda partition, path: device.images.update(
+        {partition.name: damage(Path(path).read_bytes())})
+    with pytest.raises(ToolError) as error:
+        engine.apply(plan["plan_id"], plan["confirmation"])
+    device.flash = write
+    assert error.value.code == "READBACK_MISMATCH"
+
+
+def break_last_byte(image):
+    return image[:-1] + b"\xff"
+
+
+def restore_entry(device, home, folder="", partition="", confirm=True):
+    """The workflow behind the restore BAT, in a new session. An empty answer means: just press Enter. Returns what the user sees."""
+    shown = []
+
+    def answer(prompt):
+        shown.append(prompt)
+        if "backup folder" in prompt:
+            assert "this session" not in prompt  # that backup is what the camera contains now
+            return str(folder)
+        if "/ Partition" in prompt:
+            return partition
+        return prompt.splitlines()[1] if confirm and "Type exactly" in prompt else ""
+
+    run_maintenance(Engine(transport=device, home=home), action="restore", enter=False, read=answer, write=shown.append)
+    return "\n".join(shown)
+
+
+def interrupted_restore(device, home):
+    """The user presses Enter for the offered backup, and the connection breaks in the middle of the write."""
+    def flash(partition, path):
+        new = Path(path).read_bytes()
+        device.images[partition.name] = new[:10240] + device.images[partition.name][10240:]
+        raise ToolError("COMMAND_FAILED", "FAILED (Status read failed)")
+    write, device.flash = device.flash, flash
+    with pytest.raises(ToolError, match="Status read failed"):
+        restore_entry(device, home)
+    device.flash = write
+
+
+def test_restore_entry_offers_the_backup_made_before_the_failed_write(setup):
+    engine, device = ready(setup)
+    before, original = engine.backup, device.images["nflasha2"]
+    fail_version_write(engine, device, break_last_byte)
+    shown = restore_entry(device, engine.home)
+    assert str(before) in shown and '"status": "verified"' in shown
+    assert device.images["nflasha2"] == original
+
+
+def test_restore_entry_still_offers_it_after_the_restore_was_interrupted_too(setup):
+    """The backup made by the first restore run contains the damaged partition."""
+    engine, device = ready(setup)
+    original = device.images["nflasha2"]
+    fail_version_write(engine, device, break_last_byte)
+    interrupted_restore(device, engine.home)
+    assert device.images["nflasha2"] != original
+    assert '"status": "verified"' in restore_entry(device, engine.home)
+    assert device.images["nflasha2"] == original
+
+
+def test_restore_entry_offers_the_latest_of_two_failed_writes_first(setup):
+    engine, device = ready(setup)
+    original = dict(device.images)
+    fail_version_write(engine, device, break_last_byte)
+    device.images["nflasha1"] = b"damaged!" * 8192
+    engine.connect_backup(enter=False)
+    plan = engine.prepare("restore", source_backup=engine.failed_writes()["nflasha2"]["backup"], partition="nflasha1")
+    device.bad_readback = True
+    with pytest.raises(ToolError, match="readback does not match"):
+        engine.apply(plan["plan_id"], plan["confirmation"])
+    device.bad_readback = False
+    failed = engine.failed_writes()
+    assert set(failed) == {"nflasha1", "nflasha2"}
+    restore_entry(device, engine.home, failed["nflasha2"]["backup"])
+    assert device.images["nflasha1"] == original["nflasha1"] and device.images["nflasha2"] != original["nflasha2"]
+    restore_entry(device, engine.home)
+    assert device.images == original
+
+
+def test_restore_entry_warns_about_a_backup_made_after_the_failed_write(setup):
+    engine, device = ready(setup)
+    before = engine.backup
+    fail_version_write(engine, device, break_last_byte)
+    damaged = engine.connect_backup(enter=False)["backup"]
+    interrupted_restore(device, engine.home)
+    shown = restore_entry(device, engine.home, damaged, confirm=False)
+    assert "可能已经损坏" in shown and shown.count(str(before)) == 2 and device.writes == []
+
+
+def test_restore_entry_accepts_a_folder_copied_with_quotes(setup):
+    """Windows Explorer puts them around a copied path. The full backup comes first, so a refusal costs a lot of time."""
+    engine, device = ready(setup)
+    before, original = engine.backup, device.images["nflasha2"]
+    fail_version_write(engine, device, break_last_byte)
+    assert '"status": "verified"' in restore_entry(device, engine.home, f'"{before}"')
+    assert device.images["nflasha2"] == original
+
+
+def test_restore_entry_says_when_the_failed_write_changed_nothing(setup):
+    engine, device = ready(setup)
+    original = device.images["nflasha2"]
+    fail_version_write(engine, device, lambda image: original)
+    assert "不需要恢复" in restore_entry(device, engine.home) and device.writes == []
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_restore_entry_does_not_look_successful_with_a_backup_of_the_damaged_partition(setup, tmp_path, known):
+    """Every start of the entry makes such a backup. It is the newest one, and it changes nothing."""
+    engine, device = ready(setup)
+    before = engine.backup
+    fail_version_write(engine, device, break_last_byte)
+    after = engine.connect_backup(enter=False)["backup"]
+    with pytest.raises(ToolError) as error:  # on another computer the failed write is not known, and Enter takes the backup just made
+        if known:
+            restore_entry(device, engine.home, after)
+        else:
+            restore_entry(device, tmp_path / "other computer", "", "nflasha2")
+    assert error.value.code == "NO_CHANGE" and device.writes == []
+    assert (str(before) if known else "写入失败之前") in error.value.hint
+
+
+def test_restore_entry_asks_for_the_folder_when_the_backup_was_moved(setup, tmp_path):
+    engine, device = ready(setup)
+    before, original = engine.backup, device.images["nflasha2"]
+    fail_version_write(engine, device, break_last_byte)
+    shown = restore_entry(device, engine.home, before.rename(tmp_path / "moved"))
+    assert "It is no longer there" in shown and '"status": "verified"' in shown
+    assert device.images["nflasha2"] == original
+
+
+def test_failed_write_is_known_until_the_partition_is_verified_again(setup):
+    engine, device = ready(setup)
+    assert engine.failed_writes() == {}
+    fail_version_write(engine, device, break_last_byte)
+    assert {name: write["backup"] for name, write in engine.failed_writes().items()} == {"nflasha2": engine.backup}
+    restore_entry(device, engine.home)
+    assert engine.failed_writes() == {}
+
+
+def test_failed_write_counts_from_the_last_change_that_failed(setup):
+    """The first one changed nothing and the camera was used in between, so the settings in its backup are too old."""
+    engine, device = ready(setup)
+    original = device.images["nflasha2"]
+    fail_version_write(engine, device, lambda image: original)
+    engine.connect_backup(enter=False)
+    fail_version_write(engine, device, break_last_byte)
+    assert engine.failed_writes()["nflasha2"]["backup"] == engine.backup
+
+
+def test_unreadable_record_of_a_write_does_not_stop_the_restore(setup):
+    engine, device = ready(setup)
+    fail_version_write(engine, device, break_last_byte)
+    (engine.home/"plans"/"broken").mkdir()
+    (engine.home/"plans"/"broken"/"receipt.json").write_text("{", "utf8")
+    assert engine.failed_writes()["nflasha2"]["backup"] == engine.backup
+
+
+def test_failed_write_tells_the_user_to_run_the_restore_entry(setup):
+    engine, device = setup
+    device.bad_readback, shown = True, []
+
+    def answer(prompt):
+        return "6.00" if "New version" in prompt else prompt.splitlines()[1] if "Type exactly" in prompt else ""
+
+    with pytest.raises(ToolError, match="readback does not match"):
+        run_maintenance(engine, action="set_version", enter=False, read=answer, write=shown.append)
+    assert "恢复已备份的分区" in shown[-1] and "不要重启" in shown[-1]
+
+
+def test_setting_the_current_version_again_is_no_error(setup):
+    engine, device = ready(setup)
+    shown = []
+
+    def answer(prompt):
+        return "6.02" if "New version" in prompt else prompt.splitlines()[1] if "Type exactly" in prompt else ""
+
+    run_maintenance(engine, action="set_version", enter=False, read=answer, write=shown.append)
+    assert json.loads(shown[-1])["status"] == "no_change" and device.writes == []
+
+
+def test_restore_entry_stops_without_writing_when_settings_are_unreadable(setup):
+    engine, device = ready(setup)
+    before = engine.backup
+    fail_version_write(engine, device, lambda image: bytes(4096) + image[4096:])
+    with pytest.raises(ToolError) as error:
+        restore_entry(device, engine.home, before)
+    assert error.value.code == "FAT" and device.writes == []
 
 
 def test_restore_other_camera_backup_rejected(setup, tmp_path):

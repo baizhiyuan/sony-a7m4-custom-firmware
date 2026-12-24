@@ -1,7 +1,8 @@
 """Advanced interactive workflows; every invocation acquires a fresh full backup."""
 import json
+import time
 
-from .common import ToolError, require
+from .common import ToolError, read_json, require
 
 
 ACTIONS = ("menu", "backup", "unlock", "set_version", "restore", "restore_official")
@@ -34,8 +35,47 @@ def run_maintenance(engine, *, action="menu", destination=None, enter=True,
     def show(result):
         write(json.dumps(result, ensure_ascii=False, indent=2))
 
+    def read_path(prompt):
+        return read(prompt).strip().strip('"') or None  # Windows Explorer copies a path with quotes
+
+    def ask_restore():
+        """From which backup, and which partition. After a failed write, Enter answers both."""
+        failed = engine.failed_writes()
+        last = max(failed, key=lambda name: failed[name]["started"], default="")
+        offered = failed[last]["backup"] if last else None
+        if last:
+            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(failed[last]["started"]))
+            write(f"{last} 在 {when} 写入失败。失败之前的完整备份 / Full backup made before the failed write:\n{offered}")
+        if offered and not offered.is_dir():
+            write("它已不在原来的位置 / It is no longer there")
+            offered = None
+        folder = read_path("完整备份目录（留空使用上面这份） / Full backup folder (blank = the one above): " if offered else
+                           "完整备份目录（留空使用本次备份） / Full backup folder (blank = this session): " if action == "menu" else
+                           "完整备份目录（写入失败之前的那份） / Full backup folder (made before the failed write): ") or offered
+        allowed = [p["name"] for p in engine.status()["partitions"] if p["writable"]]
+        write("可恢复分区 / Restorable partitions: " + ", ".join(allowed))
+        name = read(f"分区名（留空为 {last}） / Partition (blank = {last}): " if last else "分区名 / Partition: ").strip() or last
+        return {"source_backup": folder, "partition": name}, failed.get(name)
+
+    def restore_is_needed(plan, failed):
+        """A backup made after the failed write contains the damaged partition, so writing it back repairs nothing."""
+        name = plan["partition"]
+        after = failed and read_json(plan["evidence"]["restore_manifest"]).get("created", 0) > failed["started"]
+        better = f'请改用失败之前的 / Use the one made before the failed write: {failed["backup"]}' if after else ""
+        if not plan["no_change"]:
+            if after:
+                write(f"注意：这份备份是在写入失败之后做的，里面的 {name} 可能已经损坏。{better}")
+            return True
+        if failed and not after:
+            write(f"{name} 和写入失败之前完全相同，不需要恢复。 / {name} is the same as before the failed write; nothing to restore.")
+            return False
+        own = plan["evidence"]["restore_session"] == plan["session"]
+        raise ToolError("NO_CHANGE", f"{name} 和所选备份完全相同，没有写入 / Nothing written: {name} equals this backup", better or (
+            "这是本次刚做的备份。请选择写入失败之前的那份 / This backup was made just now. Choose the one made before the failed write" if own else
+            "如果这份备份是写入失败之前做的，就不需要恢复；否则请选择更早的一份 / Nothing to restore if it was made before the failed write; otherwise choose an earlier one"))
+
     def perform(selected):
-        params = {}
+        params, failed = {}, None
         if selected == "set_version":
             show(engine.inspect())
             value = read("新版本号（留空仅查看） / New version (blank = view only): ").strip()
@@ -43,34 +83,40 @@ def run_maintenance(engine, *, action="menu", destination=None, enter=True,
                 return
             params["value"] = value
         elif selected == "unlock":
-            key = read("公钥 PEM 路径（留空生成自己的密钥） / Public PEM (blank = generate): ").strip()
+            key = read_path("公钥 PEM 路径（留空生成自己的密钥） / Public PEM (blank = generate): ")
             if not key:
                 pair = engine.keygen()
                 show(pair)
                 write("请离线保存私钥 / Store your private key offline.")
                 key = pair["public_key"]
             params["public_key_path"] = key
-        elif selected in ("restore", "restore_official"):
-            params["source_backup"] = read("完整备份目录（留空使用本次备份） / Full backup folder (blank = this session): ").strip() or None
-            if selected == "restore":
-                allowed = [p["name"] for p in engine.status()["partitions"] if p["writable"]]
-                write("可恢复分区 / Restorable partitions: " + ", ".join(allowed))
-                params["partition"] = read("分区名 / Partition: ").strip()
+        elif selected == "restore_official":
+            params["source_backup"] = read_path("完整备份目录（留空使用本次备份） / Full backup folder (blank = this session): ")
+        elif selected == "restore":
+            params, failed = ask_restore()
         plan = engine.prepare(selected, **params)
+        if selected == "restore" and not restore_is_needed(plan, failed):
+            return
         show(plan)
         write("确认刷写后请保持供电，等待全分区读回校验。 / Keep power connected until readback finishes.")
         answer = read(f'输入完整确认文字；留空取消 / Type exactly; blank cancels:\n{plan["confirmation"]}\n> ')
         if answer != plan["confirmation"]:
             write("已取消，未写入 / Cancelled, no write.")
             return
-        show(engine.apply(plan["plan_id"], answer))
+        try:
+            show(engine.apply(plan["plan_id"], answer))
+        except Exception:
+            if engine.state == "recovery_required":
+                write("写入没有完成。请保持供电，不要退出 Fastboot，不要重启；运行“恢复已备份的分区”，它会给出写入之前的备份。 / "
+                      "The write did not complete. Keep power, stay in Fastboot, do not reboot; run the restore entry, which offers the backup made before it.")
+            raise
 
     try:
         engine.callback = progress
         write("第一步：强制完整备份 / Step 1: mandatory full backup")
         write("接好 RP2040-Zero；首次安装按住 BOOTSEL 插入 USB。 / Connect RP2040; hold BOOTSEL on first setup.")
         if destination is None:
-            destination = read("备份保存位置（留空使用默认目录） / Backup destination (blank = default): ").strip() or None
+            destination = read_path("备份保存位置（留空使用默认目录） / Backup destination (blank = default): ")
         status = engine.connect_backup(destination, enter=enter)
         require(status.get("write_enabled") is True and engine.state == "ready", "BACKUP_REQUIRED", "Full backup did not complete")
         write("全部分区备份已验证 / Full backup verified: " + str(engine.backup))

@@ -203,6 +203,23 @@ class Engine:
         with self.operation():
             return new_keypair(directory or self.home/"keys"/uuid.uuid4().hex[:8])
 
+    def failed_writes(self):
+        """Partitions whose last write did not end verified: when it started, and the full backup made before it."""
+        writes = []
+        for path in (self.home/"plans").glob("*/receipt.json"):
+            try:
+                receipt, plan = read_json(path), read_json(path.parent/"plan.json")
+                writes.append((receipt["started"], receipt["status"], receipt["partition"], plan["action"], Path(plan["backup_manifest"]).parent))
+            except (OSError, ValueError, KeyError):
+                continue  # A damaged record must not stop a restore; the user can still enter the folder.
+        failed = {}
+        for started, status, name, action, backup in sorted(writes, key=lambda write: write[0]):
+            if status == "verified":
+                failed.pop(name, None)
+            elif name not in failed or action != "restore":  # The backup made before a failed restore holds the damaged partition.
+                failed[name] = {"started": started, "backup": backup}
+        return failed
+
     def prepare(self, action, *, value=None, public_key_path=None, source_backup=None, partition=None):
         with self.operation():
             self._ready()
