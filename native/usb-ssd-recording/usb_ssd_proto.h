@@ -106,7 +106,8 @@ typedef struct {
     int32_t  cmd_result;        /* +0x0d0: 0 on success or -errno */
 
     uint32_t heartbeat_sec;     /* +0x0d4: CLOCK_MONOTONIC seconds updated by daemon */
-    uint8_t  reserved[296];     /* +0x0d8..+0x1ff: pad to 512 bytes */
+    uint32_t card_writes[3];    /* +0x0d8: writes to /nondev/rm1..rm3 so far, counted by libInfraMediaCommon */
+    uint8_t  reserved[284];     /* +0x0e4..+0x1ff: pad to 512 bytes */
 } usb_ssd_state_t;
 
 _Static_assert(sizeof(usb_ssd_cfg_t) == 64u, "usb_ssd_cfg_t must be 64 bytes");

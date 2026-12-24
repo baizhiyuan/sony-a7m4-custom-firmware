@@ -306,6 +306,7 @@ def build_common(stock_path: Path, out_path: Path, zig_exe: str, work_dir: Path,
         "mcmn_drv_default_areadv": 0x22D38,
         "mcmn_drv_default_awritev": 0x240A4,
         "mcmn_drv_default_aflush": 0x23290,
+        "mcmn_drv_log_recordaccesslog_start": 0x2907C,
     }
     for sym, exp_va in anchors.items():
         if dynsym.get(sym) != exp_va:
@@ -332,6 +333,8 @@ def build_common(stock_path: Path, out_path: Path, zig_exe: str, work_dir: Path,
         "stock_rm_mount_cont": anchors["mcmn_drv_rm_mount"] + 4,
         "stock_rm_open_cont": anchors["mcmn_drv_rm_open"] + 4,
         "stock_rm_reject_cont": anchors["mcmn_drv_rm_reject"] + 4,
+        "stock_accesslog_page": 0x72000,
+        "stock_accesslog_start_cont": anchors["mcmn_drv_log_recordaccesslog_start"] + 4,
     }
 
     code, bss_sz, syms = compile_payload(
@@ -358,6 +361,7 @@ def build_common(stock_path: Path, out_path: Path, zig_exe: str, work_dir: Path,
         (0x3BE50, bytes.fromhex("fd7bbaa9"), syms["usb_cmn_rm_mount_hook"], "mcmn_drv_rm_mount"),
         (0x3BA78, bytes.fromhex("014040f9"), syms["usb_cmn_rm_open_hook"], "mcmn_drv_rm_open"),
         (0x3BD10, bytes.fromhex("fd7bbba9"), syms["usb_cmn_rm_reject_hook"], "mcmn_drv_rm_reject"),
+        (0x2907C, bytes.fromhex("450200b0"), syms["usb_cmn_accesslog_start_hook"], "mcmn_drv_log_recordaccesslog_start"),
     ]
     patched = patch_shared_library(
         stock_raw, rx_off, rx_va, rx_code_off, rw_off, rw_va, max(0x4000, bss_sz), code, hooks

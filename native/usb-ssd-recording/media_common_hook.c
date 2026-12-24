@@ -18,6 +18,7 @@
  *   - mcmn_drv_rm_mount  (0x3be50)
  *   - mcmn_drv_rm_open   (0x3ba78)
  *   - mcmn_drv_rm_reject (0x3bd10)
+ *   - mcmn_drv_log_recordaccesslog_start (0x2907c): counts the writes to the memory cards
  *
  * Per-devctrl vtable hooks installed on owned USB-SSD slots:
  *   - dev + 0x6c4 : 16 MiB max_io_bytes (0x1000000, unsplit 12 MiB DNG & 16 MiB writes)
@@ -180,6 +181,8 @@ extern int      fsync_plt(int fd);
 extern uint32_t orig_rm_mount(void *rootdevctrl, uint32_t flag);
 extern uint32_t orig_rm_open(void *devctrl);
 extern uint32_t orig_rm_reject(const char *dev_name, uint8_t flag);
+extern void     orig_accesslog_start(void *entry, uint32_t device, uint64_t lba,
+                                     uint64_t sector_cnt, uint32_t kind);
 
 /* Zero-initialized .bss state in our appended RW segment (0 dynamic mmap RAM) */
 static volatile usb_ssd_state_t *g_state;
@@ -1976,6 +1979,23 @@ uint32_t usb_cmn_rm_reject_hook(const char *dev_name, uint8_t flag)
     return orig_rm_reject(dev_name, flag);
 }
 
+/* Sony's driver enters here before every read, write and flush of a memory card: device is
+ * 1..3 for /nondev/rm1../nondev/rm3 and bit 0 of kind is set for writes. The daemon lets a
+ * drive replace a card only after the writes to that card have stopped. */
+__attribute__((visibility("default")))
+void usb_cmn_accesslog_start_hook(void *entry, uint32_t device, uint64_t lba,
+                                  uint64_t sector_cnt, uint32_t kind)
+{
+    uint32_t rm_idx = (device & 0xffffu) - 1u;
+    if ((kind & 1u) != 0u && rm_idx <= 2u) {
+        volatile usb_ssd_state_t *st = usb_cmn_get_state();
+        if (st) {
+            __atomic_add_fetch(&st->card_writes[rm_idx], 1u, __ATOMIC_RELEASE);
+        }
+    }
+    orig_accesslog_start(entry, device, lba, sector_cnt, kind);
+}
+
 /* Fixed-offset .text.upin_abi dispatch table placed FIRST at VA 0x80200 by build_stage1b.py.
  * Resolved from appFw.so via dlsym("mcmn_drv_rm_open") - 0x3ba78 + ELF e_phoff==0x70000 guard.
  * Pure ARMv8.0 executable instructions (0 relocs in final .so, 0 LSE, 0 non-insn words in .text). */
@@ -2016,4 +2036,10 @@ __asm__(
     "  stp x29, x30, [sp, #-0x50]!\n"
     "  b stock_rm_reject_cont\n"
     ".size orig_rm_reject, . - orig_rm_reject\n"
+    ".globl orig_accesslog_start\n"
+    ".type orig_accesslog_start, %function\n"
+    "orig_accesslog_start:\n"
+    "  adrp x5, stock_accesslog_page\n"
+    "  b stock_accesslog_start_cont\n"
+    ".size orig_accesslog_start, . - orig_accesslog_start\n"
 );

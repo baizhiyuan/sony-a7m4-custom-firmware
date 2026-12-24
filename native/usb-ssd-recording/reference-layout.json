@@ -75,7 +75,8 @@
       "hooks": {
         "0x0003be50": {"symbol": "mcmn_drv_rm_mount", "entry": "usb_cmn_rm_mount_hook"},
         "0x0003ba78": {"symbol": "mcmn_drv_rm_open", "entry": "usb_cmn_rm_open_hook"},
-        "0x0003bd10": {"symbol": "mcmn_drv_rm_reject", "entry": "usb_cmn_rm_reject_hook"}
+        "0x0003bd10": {"symbol": "mcmn_drv_rm_reject", "entry": "usb_cmn_rm_reject_hook"},
+        "0x0002907c": {"symbol": "mcmn_drv_log_recordaccesslog_start", "entry": "usb_cmn_accesslog_start_hook"}
       },
       "virtual_slot_profiles": {
         "slot_1": {"rm_index": 2, "dev_node": "/nondev/rm3", "media_type": "0x8701 (CFexpress Type A / VPG200)"},

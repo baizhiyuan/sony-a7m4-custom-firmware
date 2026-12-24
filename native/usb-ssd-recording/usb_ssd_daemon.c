@@ -1347,6 +1347,58 @@ static void tune_sda_queue(usb_ssd_state_t *st, int uasp_active)
     }
 }
 
+/* ---------- Memory cards in the camera's slots ---------- */
+
+/* A drive that goes online replaces the card in its slot as if the card had been pulled out, and
+ * everything not written yet is lost. The card counts as in use until no write has started for this
+ * long: one write can take a second or more on a slow card, and photos follow each other with pauses. */
+#define CARD_QUIET_MS 5000u
+
+/* What card_writes[] and recording_busy told so far */
+static struct {
+    uint32_t writes;
+    uint64_t written_ms;            /* when the last write was noticed */
+} g_card[3];                        /* /nondev/rm1..rm3 */
+static uint64_t g_movie_ms;         /* start of the movie that is running, 0 = none */
+static int g_found_during_movie;    /* the drive was set up without UASP and the second try at 480 Mbps */
+
+/* A movie keeps its card to the end, because slow motion at 1 fps leaves long pauses between two
+ * writes. Before its first write nobody knows which card it goes to, so it may be this one. */
+static int slot_card_in_use(const usb_ssd_state_t *st)
+{
+    uint64_t now = mono_ms();
+    uint64_t quiet = g_mock_root ? CARD_QUIET_MS / 10u : CARD_QUIET_MS;
+    int movie = __atomic_load_n(&st->recording_busy, __ATOMIC_ACQUIRE) != 0u;
+    int movie_found = 0, in_use = 0;
+    if (!movie) g_movie_ms = 0;
+    else if (g_movie_ms == 0) g_movie_ms = now;
+    for (uint32_t rm = 0; rm < 3u; rm++) {
+        uint32_t writes = __atomic_load_n(&st->card_writes[rm], __ATOMIC_ACQUIRE);
+        if (writes != g_card[rm].writes) {
+            g_card[rm].writes = writes;
+            g_card[rm].written_ms = now;
+        }
+        int movie_here = movie && g_card[rm].written_ms >= g_movie_ms;
+        movie_found |= movie_here;
+        if (rm == usb_ssd_slot_to_rm_index(st->target_slot) &&
+            (movie_here || now - g_card[rm].written_ms < quiet)) in_use = 1;
+    }
+    return in_use || (movie && !movie_found);
+}
+
+/* Let the connected drive take its slot now, or later from daemon_poll_once() */
+static void go_online_when_card_idle(usb_ssd_state_t *st)
+{
+    if (slot_card_in_use(st)) {
+        log_msg("The card in SLOT_%u is in use, the drive waits", (unsigned)(st->target_slot + 1u));
+        return;
+    }
+    st->media_online = 1u;
+    __atomic_add_fetch(&st->media_gen, 1u, __ATOMIC_RELEASE);
+    publish_state(st);
+    log_msg("Drive online in SLOT_%u", (unsigned)(st->target_slot + 1u));
+}
+
 static int bringup_host_for_cc(usb_ssd_state_t *st, uint8_t cc_lane, uint64_t vbus_t0_ms)
 {
     /* Verified A7M4 10 Gbps polarity: CC1 -> orientation=1, CC2 -> orientation=0 */
@@ -1522,11 +1574,10 @@ static int bringup_host_for_cc(usb_ssd_state_t *st, uint8_t cc_lane, uint64_t vb
             if (ready_hw_kb == 0u) ready_hw_kb = st->max_sectors_kb;
             uint32_t ready_nr_req = read_sda_nr_requests();
 
+            g_found_during_movie = rec_busy != 0u;
             st->usb_state = USB_SSD_STATE_READY;
-            st->media_online = 1u;
             st->last_errno = 0;
             __atomic_and_fetch(&st->flags, (uint8_t)~USB_SSD_FLAG_HW_DISCONNECTED, __ATOMIC_RELEASE);
-            __atomic_add_fetch(&st->media_gen, 1u, __ATOMIC_RELEASE);
             publish_state(st);
             log_msg("READY: /dev/sda %s %s (%llu MiB, %u Mbps, proto=%02x, queue_depth=%u, max_sectors_kb=%u, max_hw_sectors_kb=%u, nr_requests=%u) -> SLOT_%u (rm%u)",
                     st->vendor, st->model,
@@ -1534,6 +1585,7 @@ static int bringup_host_for_cc(usb_ssd_state_t *st, uint8_t cc_lane, uint64_t vb
                     st->speed_mbps, uasp_active ? 0x62u : 0x50u,
                     ready_qd, st->max_sectors_kb, ready_hw_kb, ready_nr_req,
                     (unsigned)(st->target_slot + 1u), (unsigned)(st->target_rm_index + 1u));
+            go_online_when_card_idle(st);
             return 0;
         }
 
@@ -1663,9 +1715,8 @@ static int handle_command(usb_ssd_state_t *st, usb_ssd_cfg_t *cfg, uint32_t op, 
 
         if (was_online && probe_sda_info(st)) {
             __atomic_and_fetch(&st->flags, (uint8_t)~USB_SSD_FLAG_HW_DISCONNECTED, __ATOMIC_RELEASE);
-            st->media_online = 1u;
             st->usb_state = USB_SSD_STATE_READY;
-            __atomic_add_fetch(&st->media_gen, 1u, __ATOMIC_RELEASE);
+            go_online_when_card_idle(st);
         }
         publish_state(st);
         log_msg("Target slot switched -> SLOT_%u (rm%u, online=%u)",
@@ -1801,6 +1852,7 @@ static int maybe_settle_rearm(usb_ssd_state_t *st)
 static void daemon_poll_once(usb_ssd_state_t *st, uint64_t now)
 {
     st->heartbeat_sec = mono_sec();
+    (void)slot_card_in_use(st); /* keep an eye on the cards before a drive is plugged in */
 
     if (st->enabled && st->usb_state == USB_SSD_STATE_SUSPENDED) {
         /* Kernel-guaranteed Warm Resume detection (CLOCK_BOOTTIME advances during
@@ -1837,12 +1889,17 @@ static void daemon_poll_once(usb_ssd_state_t *st, uint64_t now)
             log_msg("Unexpected disconnect detected (vbus_ok=%d sda_ok=%d) -> marking HW disconnect & detaching cleanly",
                     vbus_ok, sda_ok);
             /* Signal hardware disconnect BEFORE media_online=0 so media_common_hook skips
-             * blocking fsync_plt(fd) on the dead SCSI handle! */
-            __atomic_or_fetch(&st->flags, USB_SSD_FLAG_HW_DISCONNECTED, __ATOMIC_RELEASE);
-            st->last_errno = ENODEV;
+             * blocking fsync_plt(fd) on the dead SCSI handle! A drive that still waited for its slot
+             * has no open files. The slot holds the card, and a RAW take on it must not see an error. */
+            int was_online = st->media_online != 0u;
+            if (was_online) {
+                __atomic_or_fetch(&st->flags, USB_SSD_FLAG_HW_DISCONNECTED, __ATOMIC_RELEASE);
+                st->last_errno = ENODEV;
+            }
             st->cc_lane = 0u;
             /* Wait for BOTH /sys/block/sda to disappear AND active_open_count == 0 (up to 4s) */
-            unmount_media_if_online_ex(st, USB_SSD_STATE_EJECTING, /*wait_sda_gone=*/1);
+            unmount_media_if_online_ex(st, was_online ? USB_SSD_STATE_EJECTING : USB_SSD_STATE_WAITING,
+                                       /*wait_sda_gone=*/1);
             /* Tear down drd=0, poll xhci-hcd* until gone (up to 3s), then orientation=0;
              * KEEP power/control="on" while enabled==1 to prevent DWC3 runtime-suspend oops! */
             teardown_xhci_ex(3000u, 0u, /*restore_pm_auto=*/0);
@@ -1854,6 +1911,17 @@ static void daemon_poll_once(usb_ssd_state_t *st, uint64_t now)
             clear_dev_info(st);
             st->usb_state = USB_SSD_STATE_WAITING;
             publish_state(st);
+        } else if (!st->media_online && !slot_card_in_use(st)) {
+            if (g_found_during_movie) {
+                log_msg("Drive was found during a movie -> connecting it again for its full speed");
+                teardown_xhci_ex(3000u, 0u, /*restore_pm_auto=*/0);
+                wait_sda_gone(g_mock_root ? 200u : 500u);
+                clear_dev_info(st);
+                st->usb_state = USB_SSD_STATE_WAITING;
+                publish_state(st);
+            } else {
+                go_online_when_card_idle(st);
+            }
         }
     } else if (st->enabled && st->usb_state == USB_SSD_STATE_ERROR) {
         /* If user unplugged after error, return to WAITING so replug retries automatically */

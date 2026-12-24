@@ -72,7 +72,7 @@ Open **`MENU → Setup → USB`**. Four native inline rows are added directly be
 1. **`USB SSD Recording`** (`On` / `Off`):
    - **On**: Arms the USB-C host stack to auto-detect an external SSD and globally grays out **`USB Connection Mode`**, **`USB LUN Setting`**, and **`USB Power Supply`** (showing a localized inhibit prompt if clicked).
    - **Off**: Waits until recording stops and all open handles close, safely unmounts the SSD, shuts down xHCI and VBUS, and restores stock USB settings (including normal PC USB MSC transfer).
-   - **Online-gated takeover**: Enabling the toggle without an SSD attached does **not** eject your internal card—the selected slot hands off to USB only once an external SSD actually comes online.
+   - **Online-gated takeover**: Enabling the toggle without an SSD attached does **not** eject your internal card—the selected slot hands off to USB only once an external SSD actually comes online. If the card in that slot is still being written at that moment (movie, RAW video or buffered photos), the hand-off waits until about 5 seconds after the last write, so the file being recorded is not cut off.
 2. **`USB SSD Target Slot`** (`Slot 1` / `Slot 2`):
    - Selects which camera card slot the external SSD emulates (grayed out while USB SSD Recording is Off or actively recording).
    - Stock **`Shooting → Media → Rec. Media Settings`** (`MID 190` / `MID 191`) stays 100% untouched: assigning USB SSD to **Slot 1** routes any Slot 1 photo/movie recording, formatting, and playback directly to the external SSD while **Slot 2** continues operating normally with an internal SD card (and vice versa).
