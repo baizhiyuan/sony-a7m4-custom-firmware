@@ -14,7 +14,7 @@ See:
   - Reads both native aspect ratios (`0..3`) and A7M4's 6 custom aspect ratios (`4..9` at `0x0011d000`: `17:6`, `65:24`, `5:4`, `7:6`, `7:3`, `47:20`) plus OpenGate 3:2 Movie state (`0x00117100`).
 - `wfm2_ap.c` & `wfm2_ap_hooks.S`: AP AArch64 V2 renderer, hot-toggle controller, and EVF/LCD DISP Histogram electronic level overlay hooks, compiled by [`native/usb-ssd-recording/build_usb_ssd_ap_uxc.py`](../usb-ssd-recording/build_usb_ssd_ap_uxc.py) into `appFw.so` `PH[28..29]`:
   - Hooks `view_histogram_data::setup` (`0x018856fc`) & `update` (`0x018857d4`) and LiveView histogram notify (`0x035c1490`), preserving Playback Y/R/G/B histogram (`geom_idx 5..8`) 100% stock;
-  - Adds native `Setup → Display Option` toggles `Waveform Display` (`MID 0x0443` / `apid 0x081b`) and `Level on Histogram` (`MID 0x0446` / `apid 0x081d`, swapped into `Group 0x3a[12]` right below `Waveform Display`), localized across all 34 shared `string_*.uxc` banks (`0x0204e8c0..0x0204e8c7`, zero `TextSprite::setString` hook needed);
+  - Adds native `Setup → Display Option` toggles `Waveform Display` (`MID 0x0443` / `apid 0x081b`) and `Level on Histogram` (`MID 0x0446` / `apid 0x081d`, swapped into `Group 0x3a[12]` right below `Waveform Display`), localized across all 34 shared `string_*.uxc` banks (`0x0204e8c0..0x0204e8c7`, zero `TextSprite::setString` hook needed). The validator of `0x081d` also accepts its factory value `3`; its menu entry shows the owner's choice (`0x07ff1a40`), not the value after Sony's blocking rules (`0x07ff1a38`);
   - Hooks A7M4's EVF (`0x0218538c`, 5-column table `x1 == 30`) and LCD (`0x02195fe4`, 8-column table `w1 == 5`) DISP Histogram level visibility checks.
 
 ## Build Integration
