@@ -408,6 +408,16 @@ static int usb_sync_pwrite_iocb(const usb_iocb_t *cb,
     return 0;
 }
 
+/* Next generation number for aio_data (never 0). Sync waves and pinned requests share the counter: a wave that timed out
+ * leaves requests in the kernel, and their late events must not be counted as events of a later request. */
+static uint16_t usb_aio_next_gen(usb_pin_ring_t *ring)
+{
+    uint16_t gen = (uint16_t)(ring->next_gen + 1u);
+    if (gen == 0u) gen = 1u;
+    ring->next_gen = gen;
+    return gen;
+}
+
 /* Reap completed pinned AIO events under usb_aio_lock(rm_idx).
  *   min_nr == 0: single non-blocking poll (timeout = {0, 0}), returns >= 0 events reaped or -1 on fatal err.
  *   min_nr  > 0: bounded blocking reap (50 ms per syscall, NEVER NULL; aborts immediately on HW_DISCONNECTED
@@ -459,7 +469,6 @@ static int32_t usb_pin_reap_locked(uint32_t rm_idx,
                 g_rc = (long)cur_inflight;
             }
             zero_ticks = 0u;
-            int bad_event = 0;
             for (long k = 0L; k < g_rc; k++) {
                 uint64_t ev_data = ring->events[k].data;
                 int64_t  ev_res  = ring->events[k].res;
@@ -484,19 +493,10 @@ static int32_t usb_pin_reap_locked(uint32_t rm_idx,
                     ring->slot_mask &= ~(1u << idx);
                     ring->inflight--;
                     __atomic_store_n(&g_usb_pin_inflight[rm_idx], ring->inflight, __ATOMIC_RELEASE);
-                } else {
-                    if (ev_res == -(int64_t)USB_ERRNO_ENODEV || usb_cmn_is_hw_disconnected(st)) {
-                        ring->latched_err = 2;
-                    } else if (ring->latched_err == 0) {
-                        ring->latched_err = 1;
-                    }
-                    bad_event = 1;
+                    total_reaped++;
                 }
+                /* else: late event of a sync wave that timed out; its caller already got an error */
             }
-            if (bad_event) {
-                return -1;
-            }
-            total_reaped += (uint32_t)g_rc;
             if (target == 0u || total_reaped >= target) {
                 break;
             }
@@ -697,18 +697,24 @@ static int32_t usb_cmn_drain_slot(uint32_t rm_idx,
     return ret;
 }
 
-static void usb_aio_process_sync_events(const usb_pin_ring_t *ring,
-                                        uint32_t n_iocb,
-                                        long g_rc,
-                                        volatile const usb_ssd_state_t *st,
-                                        uint32_t *p_rescue_mask,
-                                        int *p_saw_enodev,
-                                        int *p_io_err)
+/* Returns how many of the g_rc events belong to this wave. */
+static uint32_t usb_aio_process_sync_events(const usb_pin_ring_t *ring,
+                                            uint32_t n_iocb,
+                                            uint16_t gen,
+                                            long g_rc,
+                                            volatile const usb_ssd_state_t *st,
+                                            uint32_t *p_rescue_mask,
+                                            int *p_saw_enodev,
+                                            int *p_io_err)
 {
+    uint32_t own = 0u;
     for (long k = 0L; k < g_rc; k++) {
-        uint64_t raw_idx = ring->events[k].data;
-        if (raw_idx < (uint64_t)n_iocb) {
-            uint32_t idx = (uint32_t)raw_idx;
+        if ((ring->events[k].data >> 32) != (uint64_t)gen) {
+            continue; /* late event of a wave that timed out; its caller already got an error */
+        }
+        own++;
+        uint32_t idx = (uint32_t)ring->events[k].data;
+        if (idx < n_iocb) {
             if (ring->events[k].res != (int64_t)ring->iocbs[idx].aio_nbytes) {
                 if (ring->events[k].res == -(int64_t)USB_ERRNO_ENODEV ||
                     usb_cmn_is_hw_disconnected(st)) {
@@ -726,6 +732,7 @@ static void usb_aio_process_sync_events(const usb_pin_ring_t *ring,
             *p_io_err = 1;
         }
     }
+    return own;
 }
 
 /* ============================================================================
@@ -1285,9 +1292,7 @@ static uint32_t usb_cmn_writev(void *devctrl,
                 reserved_mask |= (1u << slot);
                 wave_slots[w] = slot;
 
-                uint16_t gen = (uint16_t)(ring->next_gen + 1u);
-                if (gen == 0u) gen = 1u;
-                ring->next_gen = gen;
+                uint16_t gen = usb_aio_next_gen(ring);
                 ring->slot_gen[slot] = gen;
 
                 usb_iocb_t *cb     = &ring->iocbs[slot];
@@ -1379,6 +1384,7 @@ static uint32_t usb_cmn_writev(void *devctrl,
             }
 
             uint32_t n_iocb = 0u;
+            uint16_t gen    = usb_aio_next_gen(ring);
             while (iov_idx < iovcnt && n_iocb < USB_PIN_MAX_SLOTS) {
                 uint64_t rem = iov[iov_idx].iov_len - iov_pos;
                 if (rem == 0ULL) {
@@ -1388,7 +1394,7 @@ static uint32_t usb_cmn_writev(void *devctrl,
                 }
                 uint64_t take = (rem > USB_AIO_CHUNK_BYTES) ? USB_AIO_CHUNK_BYTES : rem;
                 usb_iocb_t *cb     = &ring->iocbs[n_iocb];
-                cb->aio_data       = (uint64_t)n_iocb;
+                cb->aio_data       = ((uint64_t)gen << 32) | (uint64_t)n_iocb;
                 cb->aio_key        = 0u;
                 cb->aio_reserved1  = 0u;
                 cb->aio_lio_opcode = USB_IOCB_CMD_PWRITE;
@@ -1444,9 +1450,8 @@ static uint32_t usb_cmn_writev(void *devctrl,
                         if (g_rc > 0L) {
                             if (g_rc > inflight) g_rc = inflight;
                             zero_ticks = 0u;
-                            usb_aio_process_sync_events(ring, n_iocb, g_rc, st,
-                                                        &rescue_mask, &saw_enodev, &io_err);
-                            reaped += (uint32_t)g_rc;
+                            reaped += usb_aio_process_sync_events(ring, n_iocb, gen, g_rc, st,
+                                                                  &rescue_mask, &saw_enodev, &io_err);
                             if (!io_err) continue;
                             break;
                         }
@@ -1494,9 +1499,8 @@ static uint32_t usb_cmn_writev(void *devctrl,
                     if (g_rc > 0L) {
                         if (g_rc > need) g_rc = need;
                         zero_ticks = 0u;
-                        usb_aio_process_sync_events(ring, n_iocb, g_rc, st,
-                                                    &rescue_mask, &saw_enodev, &io_err);
-                        reaped += (uint32_t)g_rc;
+                        reaped += usb_aio_process_sync_events(ring, n_iocb, gen, g_rc, st,
+                                                              &rescue_mask, &saw_enodev, &io_err);
                         continue;
                     }
                     if (g_rc == 0L) {
