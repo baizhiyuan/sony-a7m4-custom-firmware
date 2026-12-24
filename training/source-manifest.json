@@ -388,69 +388,9 @@
       "sha256": "c3769d9548e96f7df915f0bc83c5ff89bb8a567320c9df10060280c4426a633a"
     },
     {
-      "path": "training/tests/test_fit_grid.py",
-      "bytes": 5131,
-      "sha256": "aaca7764219d63ddcd11fa479a03630c347da7baa61a0a736260ea269193452c"
-    },
-    {
-      "path": "training/tests/test_prepare_sony.py",
-      "bytes": 3229,
-      "sha256": "20edf7494d5417893bad73701b19bcf427a285457ea06cfa00ecc8535f3aab58"
-    },
-    {
-      "path": "training/tests/test_runtime_platform.py",
-      "bytes": 1067,
-      "sha256": "f8cd7f425d0ed6fe48cb20d5e1eb674c9e2afcb995024ee43e159ec19c895f41"
-    },
-    {
-      "path": "training/source/bridge_cache.py",
-      "bytes": 2032,
-      "sha256": "13a70a6d03c748b8e071a08f7c55c03e476c55ad1c6501825caf3c79303b25ef"
-    },
-    {
-      "path": "training/tests/test_bridge_cache.py",
-      "bytes": 4876,
-      "sha256": "805b0113a19a0e724be8d544caa2201c13edc727a59a6e63399b8c96f3b99e98"
-    },
-    {
       "path": "training/tests/test_gamma_endpoints.py",
       "bytes": 4823,
       "sha256": "a6f31a0f53eed1bae6dc19dc1fbf3c6dbff7a7f2a48e574b44d0496e5983b4bf"
-    },
-    {
-      "path": "training/source/cube_target.py",
-      "bytes": 6987,
-      "sha256": "021954e3299785c9b56f4f7eccfa790ebca939603f1213cdd79beb9b8e48a00a"
-    },
-    {
-      "path": "training/source/native_fit.py",
-      "bytes": 17445,
-      "sha256": "617bcde98eb03e0246563672caa708297d8321f8616785e6774654976eb04071"
-    },
-    {
-      "path": "training/source/sony_standard.py",
-      "bytes": 5314,
-      "sha256": "bb80e4dc79658fef63547f4a3191bd6f609a9452f197cd7f44b36f6cdab3a940"
-    },
-    {
-      "path": "training/tests/test_cube_target.py",
-      "bytes": 10515,
-      "sha256": "bd9022de81a1c189ab14c0e13e7848306eff3526ea6aa29561d33fde7a65c2b7"
-    },
-    {
-      "path": "training/tests/test_native_fit.py",
-      "bytes": 23463,
-      "sha256": "f9285eced67236857cfa92b00f6a14d23578ce592b58c39a2730cdff6ef893f5"
-    },
-    {
-      "path": "training/tests/test_run_targets.py",
-      "bytes": 9032,
-      "sha256": "97769478ff67ea7449d934fc5d51808a917ed3d7e86314716a29be395c19299b"
-    },
-    {
-      "path": "training/tests/test_sony_standard.py",
-      "bytes": 9396,
-      "sha256": "eaf853599dc33f0870dd65b211cc746f2c50dcd035e8160ef531eb5afaedc74a"
     }
   ],
   "proprietary_Sony_runtime_included": false,
