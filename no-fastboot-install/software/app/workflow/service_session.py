@@ -20,11 +20,13 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import sys
 import time
 import uuid
 
+from data_paths import p1_reminder
 from diagnostics import describe
 from local_json import atomic
 from operation_session import operation_path
@@ -394,7 +396,7 @@ class ServiceManager:
                 plan["candidate_p1"],
                 plan["windows"],
                 evidence_dir=folder,
-                on_progress=lambda step, d, t: self._emit_progress(d, t, "暂存差异窗口" if step == "staging" else "原子提交并校验 p1"),
+                on_progress=lambda step, d, t: self._emit_progress(d, t, "暂存差异窗口" if step == "staging" else client.WRITING_P1),
             )
             self._emit_line(f"p1 写入完成（{commit_res['write_bytes']} B），正在执行独立完整回读校验…")
             rb_raw, rb_receipt = self._stream_read_p1(client, "独立回读校验")
@@ -449,7 +451,7 @@ class ServiceManager:
                 plan["candidate_p1"],
                 plan["windows"],
                 evidence_dir=folder,
-                on_progress=lambda step, d, t: self._emit_progress(d, t, "暂存还原窗口" if step == "staging" else "原子还原 p1"),
+                on_progress=lambda step, d, t: self._emit_progress(d, t, "暂存还原窗口" if step == "staging" else client.WRITING_P1),
             )
             rb_raw, rb_receipt = self._stream_read_p1(client, "独立回读校验")
             if rb_receipt["sha256"] != commit_res["after_sha256"]:
@@ -532,10 +534,13 @@ class ServiceManager:
         atomic(folder / "result.json", res)
         return res
 
-    def shutdown(self) -> None:
-        """Graceful host shutdown when user closes the GUI window."""
+    def shutdown(self, *, stop_camera: bool = True) -> None:
+        """Graceful host shutdown when user closes the GUI window.
+
+        While the result of a p1 write is unknown, the camera may still be writing. Then it stays in service mode.
+        """
         if self.active:
-            self._close_active(stop_camera_service=True)
+            self._close_active(stop_camera_service=stop_camera and not os.path.exists(p1_reminder(ROOT)))
 
 
 def run_service_host() -> int:
@@ -570,7 +575,7 @@ def run_service_host() -> int:
                     cmd = str(req.get("cmd") or "")
                     args = req.get("args") or {}
                     if cmd == "shutdown":
-                        manager.shutdown()
+                        manager.shutdown(stop_camera=args.get("stop_camera", True))
                         emit({"event": "done", "id": req_id, "cmd": cmd, "ok": True, "result": {"active": False}})
                         return 0
                     if cmd == "status":

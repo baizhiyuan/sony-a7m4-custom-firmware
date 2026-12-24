@@ -47,7 +47,7 @@ def _trust_label(lineage: str, state: str) -> str:
     return labels.get(state, f"{lineage}:{state}")
 
 
-def inspect_p1(raw: bytes) -> dict:
+def inspect_p1(raw: bytes, *, from_camera: bool = True) -> dict:
     """Inspect a full 25,100,288 B p1 image and classify stock vs user lineage."""
     if not isinstance(raw, (bytes, bytearray)) or len(raw) != P1_BYTES:
         raise ValueError(f"需要完整 {P1_BYTES} 字节 /dev/cnflasha1 分区镜像，实际为 {len(raw) if isinstance(raw, (bytes, bytearray)) else 0}")
@@ -72,10 +72,13 @@ def inspect_p1(raw: bytes) -> dict:
             )
         except Exception as error:
             errors[lineage] = str(error)
-    raise ValueError(
+    refusal = (
         "当前相机更新器（p1）不属于已审核的官方或项目 6.02 固件，已安全拒绝修改。"
-        f"（stock: {errors.get('stock')}; user: {errors.get('user')}）"
+        "如果刚才写入 p1 时断开过连接，相机可能仍在写入：请保持开机，等 5 分钟再试。"
+        "如果写入时断过电或取出过电池，p1 可能只写了一半：请不要开始固件更新，保留电脑上的 p1_orig 备份，并到项目反馈。"
+        if from_camera else "这份 p1 镜像不属于已审核的官方或项目 6.02 固件，已拒绝使用。"
     )
+    raise ValueError(refusal + f"（stock: {errors.get('stock')}; user: {errors.get('user')}）")
 
 
 def _build_windows(original: bytes, candidate: bytes, spans: list[dict]) -> list[dict]:
@@ -119,7 +122,7 @@ def plan_bypass(original_p1: bytes, work_dir: Path) -> dict:
     _, orig, cand = adapter.load_bundle(bundle_dir)
     no_change = (orig == cand)
     windows = [] if no_change else _build_windows(orig, cand, manifest["spans"])
-    after_info = inspect_p1(cand)
+    after_info = inspect_p1(cand, from_camera=False)
     if not after_info["bypass_ready"]:
         raise ValueError("生成的候选 p1 未达到 4 点免签放行目标状态")
     return dict(
@@ -144,13 +147,13 @@ def plan_restore(current_p1: bytes, backup_bytes: bytes, work_dir: Path) -> dict
     low = adapter.low
 
     if len(backup_bytes) == P1_BYTES:
-        backup_info = inspect_p1(backup_bytes)
+        backup_info = inspect_p1(backup_bytes, from_camera=False)
         _, b_fat, backup_initrd, _, _, _ = _load_adapter(backup_info["lineage"]).inspect_bytes(backup_bytes)
         source_desc = f"完整 p1 备份（{backup_info['trust_label']}）"
     elif len(backup_bytes) == FAT_BYTES:
         # Wrap FAT volume with current tail to validate initrd safely
         padded = bytes(backup_bytes) + current_p1[FAT_BYTES:]
-        backup_info = inspect_p1(padded)
+        backup_info = inspect_p1(padded, from_camera=False)
         _, _, backup_initrd, _, _, _ = _load_adapter(backup_info["lineage"]).inspect_bytes(padded)
         source_desc = f"FAT 卷备份（{backup_info['trust_label']}）"
     elif len(backup_bytes) >= 96 and backup_bytes[:4] == b"hsqs":
@@ -210,7 +213,7 @@ def plan_restore(current_p1: bytes, backup_bytes: bytes, work_dir: Path) -> dict
     put(sums, 0, new_sum)
 
     candidate = bytes(result)
-    after = inspect_p1(candidate)
+    after = inspect_p1(candidate, from_camera=False)
 
     # Verify all non-initrd/p1chksum FAT files & partition tail are strictly identical
     keep = lambda r: {n: h for n, h in r["files"].items() if n not in ("boot/initrd.img", "p1chksum")}

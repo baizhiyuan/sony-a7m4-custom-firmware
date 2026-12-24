@@ -319,10 +319,18 @@ class ServiceBridge:
                     pass
                 self._log_file = None
             if was_busy:
+                summary, diagnostic = f'服务后台进程意外退出（代码 {code}），请重新点击「进入服务模式」或「恢复 USB」。', None
+                if pending in ('patch_p1', 'restore_p1'):
+                    summary = (
+                        f'服务后台进程意外退出（代码 {code}），相机可能正在写入 p1。请保持相机开机，不要取出电池，也不要开始固件更新。'
+                        '先不要恢复 USB。等 5 分钟后重新进入服务模式，再执行同一步骤；软件会先读取 p1 核对，已经写好就不会重复写入。'
+                    )
+                    diagnostic = dict(code='P1_WRITE_RESULT_UNKNOWN', stage='WRITE_STARTING', message=summary)
                 self.events.put(('finished', dict(
                     action=pending or 'service-host',
                     phase='FAILED',
-                    summary=f'服务后台进程意外退出（代码 {code}），请重新点击「进入服务模式」或「恢复 USB」。',
+                    summary=summary,
+                    diagnostic=diagnostic,
                     result=dict(active=False),
                 )))
                 self.events.put(('idle', None))
@@ -350,12 +358,12 @@ class ServiceBridge:
             self.events.put(('error', str(err)))
             self.events.put(('idle', None))
 
-    def shutdown(self):
+    def shutdown(self, stop_camera=True):
         proc = self._proc
         if proc is None or proc.poll() is not None:
             return
         try:
-            proc.stdin.write(json.dumps({'id': 0, 'cmd': 'shutdown', 'args': {}}) + '\n')
+            proc.stdin.write(json.dumps({'id': 0, 'cmd': 'shutdown', 'args': {'stop_camera': stop_camera}}) + '\n')
             proc.stdin.flush()
             proc.stdin.close()
             proc.wait(timeout=5)

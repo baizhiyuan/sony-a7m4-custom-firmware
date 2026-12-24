@@ -66,6 +66,20 @@ class RpcProtocolError(RuntimeError):
     pass
 
 
+class RpcRequestRefused(RpcProtocolError):
+    """The camera answered clearly that this request changed nothing: not carried out, or undone and checked."""
+
+
+class P1WriteResultUnknown(RuntimeError):
+    """The p1 write was (or may have been) requested, but no valid result arrived. The camera finishes it without the PC."""
+
+    def __init__(self):
+        message = "写入 p1 的指令可能已经发出，但没有收到结果，相机可能仍在写入。请保持相机开机，不要取出电池，也不要开始固件更新。"
+        next_step = "先不要恢复 USB。等 5 分钟后接好数据线，在 M4 相机工具的窗口里重新进入服务模式，再执行同一步骤；软件会先读取 p1 核对，已经写好就不会重复写入。"
+        self.diagnostic = dict(code="P1_WRITE_RESULT_UNKNOWN", stage="WRITE_STARTING", message=message, next_step=next_step)
+        super().__init__(message + next_step)
+
+
 def _find_single_magic(haystack: bytes, needle: bytes) -> int:
     first = haystack.find(needle)
     if first < 0:
@@ -230,6 +244,8 @@ def parse_partition_manifest(text: str) -> list[dict]:
 class WorkerClient:
     """Single-session persistent RPC client over an open ResearchSession."""
 
+    WRITING_P1 = "正在写入并校验 p1，请勿断电或拔线"
+
     def __init__(self, session, nonce: bytes, job_dir: str, initial_status: dict, *, sleep=time.sleep, clock=time.monotonic):
         self.session = session
         self.nonce = nonce
@@ -391,7 +407,7 @@ class WorkerClient:
                     if resp["seq"] == seq:
                         return resp
                     if resp["seq"] == 0:
-                        raise RpcProtocolError(f"相机工作器拒绝了不完整的 RPC 请求 (op={op}, seq={seq}, errno={resp['error']})")
+                        raise RpcRequestRefused(f"相机工作器拒绝了不完整的 RPC 请求 (op={op}, seq={seq}, errno={resp['error']})")
             if on_progress_poll is not None:
                 try:
                     pr_raw = self._read_file(self.session, f"{self.job_dir}/progress", PROG_STRUCT.size + 16, missing_ok=True)
@@ -548,21 +564,34 @@ class WorkerClient:
         if on_progress is not None:
             on_progress("committing", total_w, total_w)
 
-        r = self._call(
-            OP_P1_COMMIT,
-            offset=total_w,
-            length=stage_bytes,
-            sha_a=table_sha,
-            sha_b=before_sha,
-            sha_c=after_sha,
-            timeout_s=180.0,
-        )
+        try:
+            r = self._call(
+                OP_P1_COMMIT,
+                offset=total_w,
+                length=stage_bytes,
+                sha_a=table_sha,
+                sha_b=before_sha,
+                sha_c=after_sha,
+                timeout_s=180.0,
+            )
+        except RpcRequestRefused:
+            raise
+        except (Exception, KeyboardInterrupt) as error:
+            wire = getattr(self.session, "wire", None)
+            if wire is not None:
+                wire.healthy = False  # closing the session must not tell the camera to stop its service now
+            raise P1WriteResultUnknown() from error
+        if r["error"] == -16 and r["rollback"] == 0:
+            raise RpcRequestRefused(
+                "p1 正被占用，相机可能还在执行上一次写入；本次没有写入 (errno=-16)。请保持开机，不要取出电池，等 5 分钟再试。"
+            )
         if r["error"] != 0:
             rb_msg = {
                 1: "已自动逆序回滚并核对回原分区哈希",
                 2: "警告：自动回滚未完全确认，请勿断电并立即核查日志",
             }.get(r["rollback"], "尚未执行物理写入")
-            raise RpcProtocolError(f"p1 事务提交失败 (errno={r['error']}，{rb_msg})")
+            unchanged = r["rollback"] == 1 or (r["rollback"] == 0 and not r["flags"] & 8)
+            raise (RpcRequestRefused if unchanged else RpcProtocolError)(f"p1 事务提交失败 (errno={r['error']}，{rb_msg})")
         if r["rollback"] != 0 or not (r["flags"] & 8) or r["sha_b"] != after_sha:
             raise RpcProtocolError("相机写后整分区哈希或提交状态未通过核对")
         return dict(
