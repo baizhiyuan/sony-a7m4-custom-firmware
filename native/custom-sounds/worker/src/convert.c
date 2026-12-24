@@ -17,9 +17,12 @@ enum { Q24=16777216, KERNEL_RADIUS=12, MAX_TAPS=195 };
 typedef struct {
     const uint8_t *data;
     ss_format f;
-    uint32_t half, scale, last_phase;
-    int32_t weights[MAX_TAPS];
-    int64_t sum;
+    uint32_t half, taps, scale, last_phase;
+    int32_t first;                  /* input frame held in window[0] */
+    int16_t window[MAX_TAPS];       /* decoded mono input, moved along with the output */
+    int32_t weights[MAX_TAPS+1];    /* one phase: taps weights, then their sum */
+    int32_t *table;                 /* the same for every phase, or 0 if it does not fit */
+    uint32_t phase_step;
 } fir_state;
 
 static int span(uintptr_t p, size_t n) { return p && n && p<=(uintptr_t)-1-n; }
@@ -52,22 +55,46 @@ static int32_t coefficient(uint32_t distance) {
     int32_t a=csnd_kernel_q24[k],b=csnd_kernel_q24[k+1];
     return a+(int32_t)(((int64_t)(b-a)*f)/262144);
 }
-static void prepare(fir_state *s,uint32_t phase) {
-    if(phase==s->last_phase)return;
-    s->last_phase=phase;s->sum=0;
-    int64_t x=-(int64_t)s->half*Q24-(int64_t)phase*Q24/24000;
-    for(uint32_t i=0;i<=2*s->half;i++,x+=Q24) {
+/* The sum is at most about 2^27 (8 input frames per output frame at Q24). */
+static void fill(const fir_state *s,uint32_t phase,int32_t *weights) {
+    int64_t sum=0,x=-(int64_t)s->half*Q24-(int64_t)phase*Q24/24000;
+    for(uint32_t i=0;i<s->taps;i++,x+=Q24) {
         uint64_t absolute=(uint64_t)(x<0?-x:x);
-        uint32_t distance=(uint32_t)((absolute*s->scale)>>24);
-        int32_t w=coefficient(distance);s->weights[i]=w;s->sum+=w;
+        weights[i]=coefficient((uint32_t)((absolute*s->scale)>>24));sum+=weights[i];
     }
+    weights[s->taps]=(int32_t)sum;
+}
+static const int32_t *prepare(fir_state *s,uint32_t phase) {
+    if(s->table)return s->table+phase/s->phase_step*(s->taps+1);
+    if(phase!=s->last_phase) {s->last_phase=phase;fill(s,phase,s->weights);}
+    return s->weights;
+}
+/* Neighbouring output frames share almost all input frames: decode only new ones. */
+static void slide(fir_state *s,int32_t first) {
+    uint32_t moved=first<s->first?s->taps:(uint32_t)(first-s->first),i=0;
+    if(moved>s->taps)moved=s->taps;
+    for(;i+moved<s->taps;i++)s->window[i]=s->window[i+moved];
+    for(;i<s->taps;i++)s->window[i]=(int16_t)mono(s,first+(int32_t)i);
+    s->first=first;
 }
 static int32_t sample(fir_state *s,uint32_t center,uint32_t phase) {
-    prepare(s,phase);
+    const int32_t *weights=prepare(s,phase);
     int64_t acc=0;
-    for(uint32_t i=0;i<=2*s->half;i++)
-        acc+=(int64_t)mono(s,(int32_t)center+(int32_t)i-(int32_t)s->half)*s->weights[i];
-    return (int32_t)(acc/s->sum);
+    slide(s,(int32_t)center-(int32_t)s->half);
+    for(uint32_t i=0;i<s->taps;i++)acc+=(int64_t)s->window[i]*weights[i];
+    return (int32_t)(acc/weights[s->taps]);
+}
+/* The output rate only meets 24000/gcd phases. Their weights fit behind the
+ * encoded result for the usual rates; the final clear removes them again. */
+static void tabulate(fir_state *s,uint32_t frames,uintptr_t from,uintptr_t end) {
+    uint32_t step=24000,rest=s->f.sample_rate;
+    while(rest) {uint32_t next=step%rest;step=rest;rest=next;}
+    uint32_t phases=24000/step,row=s->taps+1;
+    from=(from+3)&~(uintptr_t)3;
+    if(phases>=frames||from>=end||phases*row*sizeof(int32_t)>end-from)return;
+    int32_t *table=(int32_t *)from;
+    for(uint32_t i=0;i<phases;i++)fill(s,i*step,table+i*row);
+    s->phase_step=step;s->table=table;
 }
 static void advance(const ss_format *f,uint32_t *center,uint32_t *phase) {
     uint32_t p=*phase+f->sample_rate;
@@ -113,7 +140,8 @@ int csnd_pcm_f0_volume(const uint8_t *pcm_input,uint32_t pcm_bytes,const ss_form
     s.data=pcm_input;
     s.scale=s.f.sample_rate>24000?(uint32_t)(((uint64_t)24000*Q24)/s.f.sample_rate):Q24;
     s.half=s.f.sample_rate>24000?(KERNEL_RADIUS*s.f.sample_rate+23999)/24000:KERNEL_RADIUS;
-    s.last_phase=0xffffffffu;
+    s.taps=2*s.half+1;s.last_phase=0xffffffffu;s.first=INT32_MIN;s.table=0;
+    tabulate(&s,frames,b+bytes+CSND_F0_GUARD,b+capacity);
     uint32_t center=0,phase=0,peak=0;
     /* Two passes avoid a full-length PCM allocation. With immutable input
      * and valid caller buffers all remaining operations are total/bounded. */
