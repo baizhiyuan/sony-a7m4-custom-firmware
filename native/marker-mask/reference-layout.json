@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "feature": "marker-mask",
+  "target": "Sony ILCE-7M4 (A7 IV) 6.02-derived appFw.so",
+  "primary_binary": "nflasha15:/lib/appFw.so",
+  "checked_inputs": [
+    {
+      "name": "official 6.02",
+      "sha256": "1e1b9202eaa69198f20df03dbfdab2f103b206cc4ebcd2e7bd817e6a710018a2"
+    },
+    {
+      "name": "v0.1.6",
+      "sha256": "199f41b21a41b09a1ecff028ea04b170c83e74e2d46431faee6b97eb98a1d20b"
+    }
+  ],
+  "setting": {
+    "id": "0x647",
+    "name": "setting_aspect_guide_display_still_opacity",
+    "value_va": "0x07fedf00",
+    "default": 12,
+    "default_table_entry_va": "0x04ad3668"
+  },
+  "stock_code": {
+    "start": "0x018acbb4",
+    "end": "0x018acf24",
+    "sha256": "403d9815aa804ce43c35ffc44e33e36fcb7e713e133a10c6a23adda9f3be4d31",
+    "purpose": "line setter and the two functions that place the marker lines"
+  },
+  "stock_data_used": [
+    {
+      "va": "0x037e5b28",
+      "purpose": "16 color ids of the photo aspect mask, black from clear to solid"
+    }
+  ],
+  "helper": {
+    "va": "0x050bc4e0",
+    "bytes": 300,
+    "sha256": "7531dd096d70ecdc956911e80f045bb0ed646444959123ebb28d735a4e13c0df",
+    "free_space_ends_at": "0x050bc648",
+    "compiler": "Zig 0.14.1",
+    "sources": {
+      "marker_mask.c": "6e5a758829ddd0287c2dc9d9745f1b41f61df4c25743558620056463e48720b0",
+      "hooks.S": "ab4091f2f7fb79e0fde53e802ca811de5938b8be7383e08e6672e611942f684e",
+      "marker_mask.ld": "abd49fd77f3497d732aa6c69cf9ff242fdfa5bdbea6bb00cc344c70ca45661d3"
+    }
+  },
+  "code_segment": {
+    "header": "first executable PT_LOAD",
+    "field": "p_filesz and p_memsz",
+    "new_value": "0x50bc60c"
+  },
+  "patcher": "native/marker-mask/patch_marker_mask.py",
+  "patches": [
+    {"va": "0x0596f770", "original_hex": "fc000000", "patched_hex": "ed020000", "description": "menu: open the entry as an ordinary list"},
+    {"va": "0x0596f778", "original_hex": "0100", "patched_hex": "0001", "description": "menu: the entry for movies instead of photos"},
+    {"va": "0x0596f7a2", "original_hex": "0000", "patched_hex": "0100", "description": "menu: the entry on this model"},
+    {"va": "0x04028c0c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 0 for movies instead of photos"},
+    {"va": "0x04028c5a", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 0 on this model"},
+    {"va": "0x04028c8c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 1 for movies instead of photos"},
+    {"va": "0x04028cda", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 1 on this model"},
+    {"va": "0x04028d0c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 2 for movies instead of photos"},
+    {"va": "0x04028d5a", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 2 on this model"},
+    {"va": "0x04028d8c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 3 for movies instead of photos"},
+    {"va": "0x04028dda", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 3 on this model"},
+    {"va": "0x04028e0c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 4 for movies instead of photos"},
+    {"va": "0x04028e5a", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 4 on this model"},
+    {"va": "0x04028e8c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 5 for movies instead of photos"},
+    {"va": "0x04028eda", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 5 on this model"},
+    {"va": "0x04028f0c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 6 for movies instead of photos"},
+    {"va": "0x04028f5a", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 6 on this model"},
+    {"va": "0x04028f8c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 7 for movies instead of photos"},
+    {"va": "0x04028fda", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 7 on this model"},
+    {"va": "0x0402900c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 8 for movies instead of photos"},
+    {"va": "0x0402905a", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 8 on this model"},
+    {"va": "0x0402908c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 9 for movies instead of photos"},
+    {"va": "0x040290da", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 9 on this model"},
+    {"va": "0x0402910c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 10 for movies instead of photos"},
+    {"va": "0x0402915a", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 10 on this model"},
+    {"va": "0x0402918c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 11 for movies instead of photos"},
+    {"va": "0x040291da", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 11 on this model"},
+    {"va": "0x0402920c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 12 for movies instead of photos"},
+    {"va": "0x0402925a", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 12 on this model"},
+    {"va": "0x0402928c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 13 for movies instead of photos"},
+    {"va": "0x040292da", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 13 on this model"},
+    {"va": "0x0402930c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 14 for movies instead of photos"},
+    {"va": "0x0402935a", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 14 on this model"},
+    {"va": "0x0402938c", "original_hex": "0100", "patched_hex": "0001", "description": "menu: level 15 for movies instead of photos"},
+    {"va": "0x040293da", "original_hex": "0000", "patched_hex": "0100", "description": "menu: level 15 on this model"},
+    {"va": "0x0092a990", "original_hex": "0cff940200000000", "patched_hex": "04ff940200000000", "description": "setting: exists on this model (address that the loader writes)"},
+    {"va": "0x056157b8", "original_hex": "0cff940200000000", "patched_hex": "04ff940200000000", "description": "setting: exists on this model (the same address in place)"},
+    {"va": "0x051af568", "original_hex": "0100000000000000", "patched_hex": "0000000000000000", "description": "setting: remove lock 1 of 8"},
+    {"va": "0x051abdf8", "original_hex": "0100000000000000", "patched_hex": "0000000000000000", "description": "setting: remove lock 2 of 8"},
+    {"va": "0x051abde8", "original_hex": "0100000000000000", "patched_hex": "0000000000000000", "description": "setting: remove lock 3 of 8"},
+    {"va": "0x051eb048", "original_hex": "0100000000000000", "patched_hex": "0000000000000000", "description": "setting: remove lock 4 of 8"},
+    {"va": "0x051e6f88", "original_hex": "0100000000000000", "patched_hex": "0000000000000000", "description": "setting: remove lock 5 of 8"},
+    {"va": "0x051f04c8", "original_hex": "0100000000000000", "patched_hex": "0000000000000000", "description": "setting: remove lock 6 of 8"},
+    {"va": "0x0521a918", "original_hex": "0100000000000000", "patched_hex": "0000000000000000", "description": "setting: remove lock 7 of 8"},
+    {"va": "0x052266e8", "original_hex": "0100000000000000", "patched_hex": "0000000000000000", "description": "setting: remove lock 8 of 8"},
+    {"va": "0x018acca8", "original_hex": "c20088522241a0722100821a", "patched_hex": "221800112100821a2183811a", "description": "code: a color selector above 1 is a color id"},
+    {"va": "0x018acd68", "original_hex": "e30315aa7302004be00317aa040080520200805201018052bf7f0829bf7f09298bffff97", "patched_hex": "7302004b820240b94200130b42080011e10314aae00317aa03018052d73de09409000014", "description": "code: lines on the left and right, darken the areas beside them"},
+    {"va": "0x018aced0", "original_hex": "bf7f0829e30315aae00316aa040080520200805241018052", "patched_hex": "62120011e10314aae00316aa43018052803de0940b000014", "description": "code: lines above and below, darken the areas beyond them"}
+  ]
+}
