@@ -11,7 +11,18 @@ import tkinter as tk, simple_app
 top, jobs = tk.Tk(), SimpleNamespace(busy=False, events=queue.Queue(), shutdown=lambda **_: None)
 app = simple_app.App(top, jobs=jobs, flow_reader=dict, patch_reader=dict)
 put = jobs.events.put
-if scene == "log":
+def lower():  # the user makes the window lower, then hides the log
+    top.geometry("880x800")
+    top.update()
+    app.log_button.invoke()
+
+
+if scene == "moved":  # the user has moved the window down as far as it goes, or 120 px on a small screen
+    top.update()
+    top.geometry(f"+100+{max(120, top.winfo_screenheight() - 48 - 32 - top.winfo_height())}")
+elif scene == "lower":
+    top.after(1500, lower)
+if scene in ("log", "moved", "lower"):
     for text in ("正在进入服务模式…", "等待相机重新连接…", "相机没有在 60 秒内重新连接"):
         put(("line", text))
     put(("error", "相机没有在 60 秒内重新连接，请检查数据线后重试。"))
