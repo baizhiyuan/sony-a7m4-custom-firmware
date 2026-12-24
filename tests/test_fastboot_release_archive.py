@@ -60,6 +60,16 @@ def test_root_batch_files_run_the_same_command_as_the_advanced_ones(tmp_path):
         assert called.replace('\\', '/') in scripts
 
 
+def test_archive_that_can_write_partitions_also_ships_the_restore_entry(tmp_path):
+    scripts = {name: data.decode('ascii') for name, data in batch_files(tmp_path).items()}
+    with zipfile.ZipFile(tmp_path / 'release.zip') as archive:
+        guide = archive.read('A7M4-Fastboot/fastboot/README.md').decode('utf-8')
+    writers = [name for name, text in scripts.items() if '--action set_version' in text or '--action unlock' in text]
+    restore = [name for name, text in scripts.items() if '--action restore\r\n' in text]
+    assert writers and sorted(restore) == ['advanced/恢复已备份的分区.bat', '恢复已备份的分区.bat']
+    assert '恢复已备份的分区.bat' in guide and 'maintain --action restore --already-fastboot' in guide
+
+
 @pytest.mark.skipif(os.name != 'nt', reason='Windows BAT entry points')
 @pytest.mark.parametrize('code_page', [936, 437, 65001])
 @pytest.mark.parametrize('name,started,expected', [
